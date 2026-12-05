@@ -1,0 +1,171 @@
+"""Rozmowa: maszyna stanów jednej sesji (jedno połączenie WebSocket).
+
+Stany: czuwanie -> mysle -> mowie -> czuwanie. Rozmowa nie zna sieci: każde zdarzenie
+(słownik JSON, klucz `typ`) oddaje funkcji `wyslij`. Protokół zdarzeń jest wspólny
+z frontendem, więc zmiana kształtu słowników wymaga zmiany także po stronie HUD-a.
+"""
+
+import asyncio
+import logging
+import threading
+import time
+from collections.abc import Awaitable, Callable
+from typing import Literal
+
+from argus.mozg import BladMozgu, Mozg
+from argus.swiat import Swiat, dobierz_fokus
+
+logger = logging.getLogger(__name__)
+
+LIMIT_ZNAKOW = 2000
+Stan = Literal["czuwanie", "mysle", "mowie"]
+
+_KONIEC = object()
+
+
+class _Blad:
+    """Opakowanie wyjątku z wątku, żeby przejechał kolejką do pętli zdarzeń."""
+
+    def __init__(self, wyjatek: BaseException):
+        self.wyjatek = wyjatek
+
+
+class Rozmowa:
+    def __init__(
+        self,
+        mozg: Mozg,
+        swiat: Swiat,
+        wyslij: Callable[[dict], Awaitable[None]],
+        zegar: Callable[[], float] = time.monotonic,
+    ):
+        self.mozg = mozg
+        self.swiat = swiat
+        self.wyslij = wyslij
+        self.zegar = zegar
+        self.stan: Stan = "czuwanie"
+
+    async def _dziennik(self, tekst: str, rodzaj: str = "info") -> None:
+        await self.wyslij(
+            {
+                "typ": "dziennik",
+                "czas": time.strftime("%H:%M:%S"),
+                "tekst": tekst,
+                "rodzaj": rodzaj,
+            }
+        )
+
+    async def _ustaw_stan(self, stan: Stan) -> None:
+        self.stan = stan
+        await self.wyslij({"typ": "stan", "stan": stan})
+
+    async def _blad(self, tekst: str) -> None:
+        await self.wyslij({"typ": "blad", "tekst": tekst})
+
+    async def zapytaj(self, tekst: str) -> None:
+        if self.stan != "czuwanie":
+            await self._dziennik("Jestem zajęty, sir. Proszę chwilę poczekać.", "info")
+            return
+        tekst = tekst.strip()
+        if not tekst:
+            await self._blad("Puste polecenie.")
+            return
+        if len(tekst) > LIMIT_ZNAKOW:
+            await self._blad(f"Polecenie jest za długie (max {LIMIT_ZNAKOW} znaków).")
+            return
+
+        start = self.zegar()
+        # Stan zmieniamy od razu (bez await), żeby drugie pytanie widziało zajętość
+        self.stan = "mysle"
+        try:
+            await self.wyslij({"typ": "pytanie", "tekst": tekst})
+            await self.wyslij({"typ": "stan", "stan": "mysle"})
+            wezel = dobierz_fokus(tekst, self.swiat)
+            await self.wyslij({"typ": "fokus", "wezel": wezel})
+            nazwa = next((w.nazwa for w in self.swiat.wezly if w.id == wezel), wezel)
+            await self._dziennik(f"Zapytanie → {nazwa}", "akcent")
+
+            fragmenty: list[str] = []
+            async for kawalek in self._czytaj_mozg(tekst):
+                fragmenty.append(kawalek)
+                await self.wyslij({"typ": "fragment", "tekst": kawalek})
+
+            czas_s = round(self.zegar() - start, 1)
+            await self.wyslij(
+                {"typ": "odpowiedz", "tekst": "".join(fragmenty), "czas_s": czas_s}
+            )
+            await self._dziennik(f"Odpowiedź w {czas_s:.1f} s".replace(".", ","), "ok")
+            await self._ustaw_stan("mowie")
+        except asyncio.CancelledError:
+            self.stan = "czuwanie"
+            raise
+        except BladMozgu as e:
+            await self._wroc_po_bledzie(str(e))
+        except Exception:
+            logger.exception("Nieoczekiwany błąd podczas odpowiedzi")
+            await self._wroc_po_bledzie("Wystąpił nieoczekiwany błąd. Spróbuj ponownie.")
+
+    async def _wroc_po_bledzie(self, komunikat: str) -> None:
+        # Stan wraca do czuwania nawet wtedy, gdy samo wysyłanie się nie uda
+        self.stan = "czuwanie"
+        await self._blad(komunikat)
+        await self._dziennik(f"Błąd: {komunikat}", "akcent")
+        await self.wyslij({"typ": "stan", "stan": "czuwanie"})
+
+    async def _czytaj_mozg(self, tekst: str):
+        """Asynchroniczny generator nad synchronicznym strumieniem mózgu.
+
+        Strumień mózgu blokuje (podproces), więc czyta go osobny wątek i kolejką
+        przekazuje kawałki do pętli zdarzeń. Wyjątek z wątku jest rzucany tutaj.
+        """
+        petla = asyncio.get_running_loop()
+        kolejka: asyncio.Queue = asyncio.Queue()
+        stop = threading.Event()
+
+        def wrzuc(rzecz) -> None:
+            try:
+                petla.call_soon_threadsafe(kolejka.put_nowait, rzecz)
+            except RuntimeError:
+                pass  # pętla już zamknięta, nikt nie czeka na wynik
+
+        def praca() -> None:
+            strumien = None
+            try:
+                strumien = self.mozg.strumien(tekst)
+                for kawalek in strumien:
+                    if stop.is_set():
+                        break
+                    wrzuc(kawalek)
+                wrzuc(_KONIEC)
+            except BaseException as e:  # noqa: BLE001 - przekazujemy dalej do pętli
+                wrzuc(_Blad(e))
+            finally:
+                if strumien is not None and hasattr(strumien, "close"):
+                    strumien.close()  # zabija podproces, jeśli czytanie przerwano
+
+        watek = threading.Thread(target=praca, daemon=True)
+        watek.start()
+        try:
+            while True:
+                rzecz = await kolejka.get()
+                if rzecz is _KONIEC:
+                    return
+                if isinstance(rzecz, _Blad):
+                    raise rzecz.wyjatek
+                yield rzecz
+        finally:
+            stop.set()
+
+    async def mowienie_koniec(self) -> None:
+        if self.stan != "mowie":
+            return
+        await self._ustaw_stan("czuwanie")
+
+    async def reset(self) -> None:
+        # Reset w trakcie myślenia ignorujemy: zrywanie strumienia w pół słowa
+        # zostawiłoby sesję modelu w niespójnym stanie. W czuwaniu i mówieniu
+        # żaden strumień nie płynie, więc reset jest bezpieczny.
+        if self.stan == "mysle":
+            await self._dziennik("Jestem zajęty, sir. Reset możliwy po odpowiedzi.", "info")
+            return
+        self.mozg.reset()
+        await self._dziennik("Nowa rozmowa", "info")

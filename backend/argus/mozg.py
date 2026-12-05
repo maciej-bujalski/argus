@@ -34,7 +34,8 @@ def _popen_linie(
 ) -> Iterator[str]:
     """Uruchamia program i oddaje linie jego wyjścia na bieżąco.
 
-    Proces jest zabijany, gdy przez limit_s nie przyjdzie nowa linia albo gdy
+    Niezerowy kod wyjścia to błąd z końcówką stderr (nawet gdy CLI zdążył wypisać
+    linię init). Proces jest zabijany, gdy przez limit_s nie przyjdzie nowa linia albo gdy
     odbiorca przestanie czytać (zamknięcie generatora).
     """
     proces = subprocess.Popen(
@@ -63,7 +64,6 @@ def _popen_linie(
     threading.Thread(target=czytaj_stdout, daemon=True).start()
     watek_err.start()
 
-    byl_tekst = False
     try:
         while True:
             try:
@@ -72,11 +72,9 @@ def _popen_linie(
                 raise BladMozgu("Model nie odpowiedział na czas.") from None
             if linia is None:
                 break
-            if linia.strip():
-                byl_tekst = True
             yield linia
         proces.wait()
-        if proces.returncode != 0 and not byl_tekst:
+        if proces.returncode != 0:
             watek_err.join(timeout=1)
             koniec = "".join(bledy)[-500:].strip() or f"kod wyjścia {proces.returncode}"
             raise BladMozgu(f"Model zakończył pracę błędem: {koniec}")

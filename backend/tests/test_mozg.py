@@ -1,4 +1,6 @@
 import json
+import os
+import time
 
 import pytest
 
@@ -173,15 +175,56 @@ def test_popen_linie_blad_bez_tekstu_pokazuje_stderr(tmp_path):
         list(_popen_linie(["python3", "-c", kod], tmp_path))
 
 
+def test_popen_linie_blad_po_linii_init_pokazuje_stderr(tmp_path):
+    kod = (
+        "import sys; print('{\"type\":\"system\",\"subtype\":\"init\"}');"
+        "sys.stderr.write('brak logowania'); sys.exit(1)"
+    )
+
+    with pytest.raises(BladMozgu, match="brak logowania"):
+        list(_popen_linie(["python3", "-c", kod], tmp_path))
+
+
+def test_strumien_laczy_blad_cli_ze_stderr(tmp_path):
+    kod = (
+        "import sys; print('{\"type\":\"system\",\"subtype\":\"init\"}');"
+        "sys.stderr.write('brak sieci'); sys.exit(1)"
+    )
+    mozg = MozgClaude(
+        uruchom_strumien=lambda p, k: _popen_linie(["python3", "-c", kod], k),
+        katalog=tmp_path,
+    )
+
+    with pytest.raises(BladMozgu, match="brak sieci"):
+        list(mozg.strumien("hej"))
+
+
+KOD_WISI = "import os, time; print(os.getpid(), flush=True); time.sleep(60)"
+
+
+def proces_nie_zyje(pid, czas_s=3.0):
+    koniec = time.monotonic() + czas_s
+    while time.monotonic() < koniec:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
 def test_popen_linie_zabija_proces_gdy_odbiorca_przestaje(tmp_path):
-    kod = "import time; print('x', flush=True); time.sleep(60)"
-    gen = _popen_linie(["python3", "-c", kod], tmp_path)
-    next(gen)
-    gen.close()  # nie może wisieć 60 s ani zostawić procesu
+    gen = _popen_linie(["python3", "-c", KOD_WISI], tmp_path)
+    pid = int(next(gen))
+    gen.close()
+
+    assert proces_nie_zyje(pid)
 
 
-def test_popen_linie_limit_czasu(tmp_path):
-    kod = "import time; time.sleep(60)"
+def test_popen_linie_limit_czasu_zabija_proces(tmp_path):
+    gen = _popen_linie(["python3", "-c", KOD_WISI], tmp_path, limit_s=0.5)
+    pid = int(next(gen))
 
     with pytest.raises(BladMozgu, match="na czas"):
-        list(_popen_linie(["python3", "-c", kod], tmp_path, limit_s=0.3))
+        next(gen)
+    assert proces_nie_zyje(pid)

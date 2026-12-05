@@ -6,6 +6,7 @@ z frontendem, więc zmiana kształtu słowników wymaga zmiany także po stronie
 """
 
 import asyncio
+import contextlib
 import logging
 import threading
 import time
@@ -85,9 +86,10 @@ class Rozmowa:
             await self._dziennik(f"Zapytanie → {nazwa}", "akcent")
 
             fragmenty: list[str] = []
-            async for kawalek in self._czytaj_mozg(tekst):
-                fragmenty.append(kawalek)
-                await self.wyslij({"typ": "fragment", "tekst": kawalek})
+            async with contextlib.aclosing(self._czytaj_mozg(tekst)) as strumien:
+                async for kawalek in strumien:
+                    fragmenty.append(kawalek)
+                    await self.wyslij({"typ": "fragment", "tekst": kawalek})
 
             czas_s = round(self.zegar() - start, 1)
             await self.wyslij(
@@ -120,6 +122,7 @@ class Rozmowa:
         petla = asyncio.get_running_loop()
         kolejka: asyncio.Queue = asyncio.Queue()
         stop = threading.Event()
+        skonczony = False
 
         def wrzuc(rzecz) -> None:
             try:
@@ -130,6 +133,8 @@ class Rozmowa:
         def praca() -> None:
             strumien = None
             try:
+                if stop.is_set():
+                    return
                 strumien = self.mozg.strumien(tekst)
                 for kawalek in strumien:
                     if stop.is_set():
@@ -148,12 +153,18 @@ class Rozmowa:
             while True:
                 rzecz = await kolejka.get()
                 if rzecz is _KONIEC:
+                    skonczony = True
                     return
                 if isinstance(rzecz, _Blad):
+                    skonczony = True
                     raise rzecz.wyjatek
                 yield rzecz
         finally:
             stop.set()
+            if not skonczony:
+                # Przerwanie w trakcie (anulowanie, błąd wysyłania): wątek czeka na
+                # kolejny kawałek z podprocesu, więc trzeba mu go odciąć od zewnątrz
+                self.mozg.przerwij()
 
     async def mowienie_koniec(self) -> None:
         if self.stan != "mowie":

@@ -228,3 +228,35 @@ def test_popen_linie_limit_czasu_zabija_proces(tmp_path):
     with pytest.raises(BladMozgu, match="na czas"):
         next(gen)
     assert proces_nie_zyje(pid)
+
+
+def test_przerwij_zabija_proces_i_nie_rusza_sesji(tmp_path):
+    kod = (
+        "import os, time, json; "
+        "print(json.dumps({'type':'stream_event','event':{'type':'content_block_delta',"
+        "'delta':{'type':'text_delta','text':str(os.getpid())}}}), flush=True); "
+        "time.sleep(60)"
+    )
+    mozg = MozgClaude(katalog=tmp_path)
+    mozg.sesja = "stara"
+    mozg.zbuduj_polecenie = lambda tekst: ["python3", "-c", kod]
+    gen = mozg.strumien("x")
+    pid = int(next(gen))
+    mozg.przerwij()
+    assert list(gen) == []  # strumień kończy się cicho, bez BladMozgu
+    assert proces_nie_zyje(pid)
+    assert mozg.sesja == "stara"
+
+
+def test_przerwij_bez_biegu_jest_bezpieczne(tmp_path):
+    mozg = MozgClaude(katalog=tmp_path)
+    mozg.przerwij()
+    MozgAtrapa().przerwij()
+
+
+def test_atrapa_przerwij_zatrzymuje_strumien():
+    atrapa = MozgAtrapa(["a b c"], opoznienie_s=0)
+    gen = atrapa.strumien("x")
+    assert next(gen) == "a "
+    atrapa.przerwij()
+    assert list(gen) == []

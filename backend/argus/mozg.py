@@ -28,9 +28,16 @@ class Mozg(Protocol):
 
     def reset(self) -> None: ...
 
+    def przerwij(self) -> None:
+        """Przerywa trwające strumieniowanie (bezpieczne z innego wątku, bez efektu, gdy nic nie trwa)."""
+        ...
+
 
 def _popen_linie(
-    polecenie: list[str], katalog: Path, limit_s: float = LIMIT_CZASU_S
+    polecenie: list[str],
+    katalog: Path,
+    limit_s: float = LIMIT_CZASU_S,
+    po_starcie: Callable[[subprocess.Popen], None] | None = None,
 ) -> Iterator[str]:
     """Uruchamia program i oddaje linie jego wyjścia na bieżąco.
 
@@ -47,6 +54,8 @@ def _popen_linie(
         text=True,
         encoding="utf-8",
     )
+    if po_starcie:
+        po_starcie(proces)
     linie: queue.Queue[str | None] = queue.Queue()
     bledy: list[str] = []
 
@@ -95,12 +104,31 @@ class MozgClaude:
         self,
         model: str = "sonnet",
         katalog: Path = Path.home() / ".argus",
-        uruchom_strumien: Callable[[list[str], Path], Iterable[str]] = _popen_linie,
+        uruchom_strumien: Callable[[list[str], Path], Iterable[str]] | None = None,
     ):
         self.model = model
         self.katalog = Path(katalog)
-        self.uruchom_strumien = uruchom_strumien
+        self.uruchom_strumien = uruchom_strumien or self._uruchom
         self.sesja: str | None = None
+        # Uchwyt do działającego procesu, żeby przerwij() mogło go zabić z innego wątku
+        self._blokada = threading.Lock()
+        self._proces: subprocess.Popen | None = None
+        self._przerwano = threading.Event()
+
+    def _uruchom(self, polecenie: list[str], katalog: Path) -> Iterator[str]:
+        return _popen_linie(polecenie, katalog, po_starcie=self._zapamietaj_proces)
+
+    def _zapamietaj_proces(self, proces: subprocess.Popen) -> None:
+        with self._blokada:
+            self._proces = proces
+            if self._przerwano.is_set():
+                proces.terminate()  # przerwij() przyszło, zanim proces wystartował
+
+    def przerwij(self) -> None:
+        with self._blokada:
+            self._przerwano.set()
+            if self._proces is not None and self._proces.poll() is None:
+                self._proces.terminate()
 
     def zbuduj_polecenie(self, tekst: str) -> list[str]:
         polecenie = [
@@ -123,6 +151,7 @@ class MozgClaude:
         # Osobny katalog roboczy, żeby model nie wczytywał plików CLAUDE.md z projektów
         self.katalog.mkdir(parents=True, exist_ok=True)
         oddano = False
+        self._przerwano.clear()
         try:
             for linia in self.uruchom_strumien(self.zbuduj_polecenie(tekst), self.katalog):
                 try:
@@ -145,6 +174,8 @@ class MozgClaude:
                 elif dane.get("type") == "result":
                     if dane.get("is_error"):
                         raise BladMozgu(str(dane.get("result") or "Nieznany błąd modelu."))
+                    if self._przerwano.is_set():
+                        return  # przerwany bieg nie rusza sesji
                     if not oddano and (dane.get("result") or "").strip():
                         # Awaryjnie: brak fragmentów, ale jest gotowa odpowiedź
                         oddano = True
@@ -152,6 +183,15 @@ class MozgClaude:
                     self.sesja = dane.get("session_id", self.sesja)
         except FileNotFoundError as e:
             raise BladMozgu(f"Nie udało się uruchomić modelu: {e}") from e
+        except BladMozgu:
+            if self._przerwano.is_set():
+                return  # zabity przez przerwij(): to nie jest błąd modelu
+            raise
+        finally:
+            with self._blokada:
+                self._proces = None
+        if self._przerwano.is_set():
+            return
         if not oddano:
             raise BladMozgu("Model nie zwrócił żadnej odpowiedzi.")
 
@@ -177,15 +217,22 @@ class MozgAtrapa:
         self.odpowiedzi = list(odpowiedzi) if odpowiedzi else list(ODPOWIEDZI_ATRAPY)
         self.opoznienie_s = opoznienie_s
         self.numer = 0
+        self._przerwano = threading.Event()
 
     def strumien(self, tekst: str) -> Iterator[str]:
         odpowiedz = self.odpowiedzi[self.numer % len(self.odpowiedzi)]
         self.numer += 1
+        self._przerwano.clear()
         slowa = odpowiedz.split(" ")
         for i, slowo in enumerate(slowa):
+            if self._przerwano.is_set():
+                return
             if self.opoznienie_s:
                 time.sleep(self.opoznienie_s)
             yield slowo if i == len(slowa) - 1 else slowo + " "
+
+    def przerwij(self) -> None:
+        self._przerwano.set()
 
     def reset(self) -> None:
         self.numer = 0

@@ -1,4 +1,5 @@
 import asyncio
+import threading
 
 from argus.demo import generuj_swiat_demo
 from argus.mozg import BladMozgu, MozgAtrapa
@@ -43,6 +44,9 @@ class MozgBlad:
 
     def reset(self):
         self.resety += 1
+
+    def przerwij(self):
+        pass
 
 
 def test_pelny_przebieg():
@@ -227,3 +231,70 @@ def test_fragmenty_plyna_na_biezaco_i_petla_nie_jest_blokowana():
     z = asyncio.run(scenariusz())
     assert len(bicia) > 3
     assert sum(1 for e in z if e["typ"] == "fragment") == 4
+
+
+class MozgWolny:
+    """Oddaje słowa po jednym z przerwami; zapamiętuje, czy przerwano i czy generator się zamknął."""
+
+    def __init__(self):
+        self.przerwano = threading.Event()
+        self.zamkniety = threading.Event()
+        self.pierwszy = threading.Event()
+
+    def strumien(self, tekst):
+        try:
+            for i in range(200):
+                if self.przerwano.is_set():
+                    return
+                yield f"s{i} "
+                self.pierwszy.set()
+                self.przerwano.wait(0.02)
+        finally:
+            self.zamkniety.set()
+
+    def reset(self):
+        pass
+
+    def przerwij(self):
+        self.przerwano.set()
+
+
+def test_anulowanie_pytania_przerywa_mozg():
+    mozg = MozgWolny()
+
+    async def scenariusz():
+        rozmowa, z = zbuduj(mozg)
+        zadanie = asyncio.create_task(rozmowa.zapytaj("rowery"))
+        while not any(e["typ"] == "fragment" for e in z):
+            await asyncio.sleep(0.005)
+        zadanie.cancel()
+        try:
+            await zadanie
+        except asyncio.CancelledError:
+            pass
+        return rozmowa
+
+    rozmowa = asyncio.run(scenariusz())
+    assert mozg.przerwano.is_set()
+    assert mozg.zamkniety.wait(2)
+    assert rozmowa.stan == "czuwanie"
+
+
+def test_blad_wysylania_zamyka_strumien_od_razu():
+    mozg = MozgWolny()
+    z: list[dict] = []
+
+    async def wyslij(zdarzenie):
+        if zdarzenie["typ"] == "fragment":
+            raise ConnectionError("gniazdo zamknięte")
+        z.append(zdarzenie)
+
+    async def scenariusz():
+        rozmowa = Rozmowa(mozg, generuj_swiat_demo(), wyslij)
+        await rozmowa.zapytaj("rowery")
+        return rozmowa
+
+    rozmowa = asyncio.run(scenariusz())
+    assert mozg.przerwano.is_set()
+    assert mozg.zamkniety.wait(2)
+    assert rozmowa.stan == "czuwanie"

@@ -20,3 +20,9 @@ argus = "argus.__main__:main"
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+filterwarnings = [
+    # ostrzeżenie z samego Starlette (TestClient + httpx), nie z naszego kodu
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]

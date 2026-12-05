@@ -1,74 +1,187 @@
 import json
-import subprocess
 
 import pytest
 
-from argus.mozg import BladMozgu, MozgClaude
+from argus.mozg import BladMozgu, MozgAtrapa, MozgClaude, _popen_linie
 
 
-class FalszywyProces:
-    """Udaje subprocess.run: zapamiętuje polecenia i zwraca przygotowane odpowiedzi."""
+def delta(tekst):
+    return json.dumps({
+        "type": "stream_event",
+        "event": {
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": {"type": "text_delta", "text": tekst},
+        },
+    })
 
-    def __init__(self, *odpowiedzi):
-        self.odpowiedzi = list(odpowiedzi)
+
+def wynik(tekst="", sesja="s1", blad=False):
+    return json.dumps(
+        {"type": "result", "is_error": blad, "session_id": sesja, "result": tekst}
+    )
+
+
+class FalszywyStrumien:
+    """Udaje _popen_linie: zapamiętuje polecenia i zwraca przygotowane linie."""
+
+    def __init__(self, *serie):
+        self.serie = list(serie)
         self.polecenia = []
+        self.katalogi = []
 
-    def __call__(self, polecenie, **kwargs):
+    def __call__(self, polecenie, katalog):
         self.polecenia.append(polecenie)
-        tresc = self.odpowiedzi.pop(0)
-        return subprocess.CompletedProcess(polecenie, 0, stdout=json.dumps(tresc), stderr="")
+        self.katalogi.append(katalog)
+        return self.serie.pop(0)
 
 
-def odp(tekst, sesja="s1", blad=False):
-    return {"result": tekst, "session_id": sesja, "is_error": blad}
+LINIE = [delta("Do "), delta("usług"), wynik("Do usług")]
 
 
-def test_zwraca_tekst_odpowiedzi(tmp_path):
-    proces = FalszywyProces(odp("Do usług, sir."))
-    mozg = MozgClaude(uruchom=proces, katalog=tmp_path)
+def test_strumien_sklada_fragmenty_tekstu(tmp_path):
+    mozg = MozgClaude(uruchom_strumien=FalszywyStrumien(LINIE), katalog=tmp_path)
 
-    assert mozg.odpowiedz("Cześć") == "Do usług, sir."
+    assert list(mozg.strumien("hej")) == ["Do ", "usług"]
 
 
-def test_pierwsze_pytanie_bez_wznowienia_kolejne_z_ta_sama_sesja(tmp_path):
-    proces = FalszywyProces(odp("A", "sesja-1"), odp("B", "sesja-1"))
-    mozg = MozgClaude(uruchom=proces, katalog=tmp_path)
+def test_drugie_pytanie_wznawia_sesje(tmp_path):
+    proces = FalszywyStrumien(LINIE, LINIE, LINIE)
+    mozg = MozgClaude(uruchom_strumien=proces, katalog=tmp_path)
 
-    mozg.odpowiedz("pierwsze")
-    mozg.odpowiedz("drugie")
+    list(mozg.strumien("pierwsze"))
+    list(mozg.strumien("drugie"))
+    mozg.reset()
+    list(mozg.strumien("trzecie"))
 
     assert "--resume" not in proces.polecenia[0]
     i = proces.polecenia[1].index("--resume")
-    assert proces.polecenia[1][i + 1] == "sesja-1"
+    assert proces.polecenia[1][i + 1] == "s1"
+    assert "--resume" not in proces.polecenia[2]
 
 
-def test_reset_zaczyna_nowa_rozmowe(tmp_path):
-    proces = FalszywyProces(odp("A"), odp("B"))
-    mozg = MozgClaude(uruchom=proces, katalog=tmp_path)
+def test_polecenie_strumieniowe(tmp_path):
+    proces = FalszywyStrumien(LINIE)
+    mozg = MozgClaude(uruchom_strumien=proces, katalog=tmp_path, model="haiku")
 
-    mozg.odpowiedz("pierwsze")
-    mozg.reset()
-    mozg.odpowiedz("drugie")
+    list(mozg.strumien("test"))
+
+    p = proces.polecenia[0]
+    assert p[p.index("--output-format") + 1] == "stream-json"
+    assert "--verbose" in p
+    assert "--include-partial-messages" in p
+    assert p[p.index("--tools") + 1] == ""
+    assert "--strict-mcp-config" in p
+    assert p[p.index("--setting-sources") + 1] == ""
+    assert "ARGUS" in p[p.index("--system-prompt") + 1]
+    assert p[p.index("--model") + 1] == "haiku"
+    assert p[-1] == "test"
+    assert proces.katalogi[0] == tmp_path
+
+
+def test_katalog_roboczy_jest_tworzony(tmp_path):
+    katalog = tmp_path / "nowy" / ".argus"
+    mozg = MozgClaude(uruchom_strumien=FalszywyStrumien(LINIE), katalog=katalog)
+
+    list(mozg.strumien("hej"))
+
+    assert katalog.is_dir()
+
+
+def test_smieci_w_strumieniu_sa_pomijane(tmp_path):
+    linie = [
+        "to nie json", delta("Do "), "", json.dumps({"type": "system", "subtype": "init"}),
+        delta("usług"), "[1, 2]", wynik("Do usług"),
+    ]
+    mozg = MozgClaude(uruchom_strumien=FalszywyStrumien(linie), katalog=tmp_path)
+
+    assert list(mozg.strumien("hej")) == ["Do ", "usług"]
+
+
+def test_brak_tekstu_to_blad(tmp_path):
+    mozg = MozgClaude(uruchom_strumien=FalszywyStrumien([wynik("")]), katalog=tmp_path)
+
+    with pytest.raises(BladMozgu):
+        list(mozg.strumien("hej"))
+
+
+def test_result_z_bledem_to_blad(tmp_path):
+    linie = [wynik("limit", blad=True)]
+    mozg = MozgClaude(uruchom_strumien=FalszywyStrumien(linie), katalog=tmp_path)
+
+    with pytest.raises(BladMozgu, match="limit"):
+        list(mozg.strumien("hej"))
+
+
+def test_blad_nie_zapisuje_sesji(tmp_path):
+    proces = FalszywyStrumien([wynik("limit", sesja="zla", blad=True)], LINIE)
+    mozg = MozgClaude(uruchom_strumien=proces, katalog=tmp_path)
+
+    with pytest.raises(BladMozgu):
+        list(mozg.strumien("hej"))
+    list(mozg.strumien("jeszcze raz"))
 
     assert "--resume" not in proces.polecenia[1]
 
 
-def test_polecenie_wylacza_narzedzia_i_ustawia_osobowosc(tmp_path):
-    proces = FalszywyProces(odp("A"))
-    mozg = MozgClaude(uruchom=proces, katalog=tmp_path, model="haiku")
+def test_brak_programu_claude_to_blad(tmp_path):
+    def brak(polecenie, katalog):
+        raise FileNotFoundError("claude")
 
-    mozg.odpowiedz("test")
-
-    polecenie = proces.polecenia[0]
-    assert polecenie[polecenie.index("--tools") + 1] == ""
-    assert "ARGUS" in polecenie[polecenie.index("--system-prompt") + 1]
-    assert polecenie[polecenie.index("--model") + 1] == "haiku"
-    assert polecenie[-1] == "test"
-
-
-def test_blad_modelu_rzuca_wyjatek(tmp_path):
-    proces = FalszywyProces(odp("limit", blad=True))
-    mozg = MozgClaude(uruchom=proces, katalog=tmp_path)
+    mozg = MozgClaude(uruchom_strumien=brak, katalog=tmp_path)
 
     with pytest.raises(BladMozgu):
-        mozg.odpowiedz("test")
+        list(mozg.strumien("hej"))
+
+
+def test_odpowiedz_to_zlaczony_strumien(tmp_path):
+    mozg = MozgClaude(uruchom_strumien=FalszywyStrumien(LINIE), katalog=tmp_path)
+
+    assert mozg.odpowiedz("hej") == "Do usług"
+
+
+def test_atrapa_zwraca_kolejne_odpowiedzi():
+    atrapa = MozgAtrapa(["Raz dwa.", "Trzy."], opoznienie_s=0)
+
+    assert "".join(atrapa.strumien("a")) == "Raz dwa."
+    assert "".join(atrapa.strumien("b")) == "Trzy."
+    assert "".join(atrapa.strumien("c")) == "Raz dwa."
+
+
+def test_atrapa_dzieli_na_slowa_i_ma_domyslne_odpowiedzi():
+    atrapa = MozgAtrapa(opoznienie_s=0)
+
+    fragmenty = list(atrapa.strumien("a"))
+
+    assert len(fragmenty) > 1
+    assert "".join(fragmenty).strip()
+    atrapa.reset()
+
+
+# --- prawdziwy _popen_linie na zastępczym programie ---
+
+def test_popen_linie_zwraca_linie(tmp_path):
+    linie = list(_popen_linie(["python3", "-c", "print('a'); print('b')"], tmp_path))
+
+    assert [l.strip() for l in linie] == ["a", "b"]
+
+
+def test_popen_linie_blad_bez_tekstu_pokazuje_stderr(tmp_path):
+    kod = "import sys; sys.stderr.write('kaput'); sys.exit(3)"
+
+    with pytest.raises(BladMozgu, match="kaput"):
+        list(_popen_linie(["python3", "-c", kod], tmp_path))
+
+
+def test_popen_linie_zabija_proces_gdy_odbiorca_przestaje(tmp_path):
+    kod = "import time; print('x', flush=True); time.sleep(60)"
+    gen = _popen_linie(["python3", "-c", kod], tmp_path)
+    next(gen)
+    gen.close()  # nie może wisieć 60 s ani zostawić procesu
+
+
+def test_popen_linie_limit_czasu(tmp_path):
+    kod = "import time; time.sleep(60)"
+
+    with pytest.raises(BladMozgu, match="na czas"):
+        list(_popen_linie(["python3", "-c", kod], tmp_path, limit_s=0.3))

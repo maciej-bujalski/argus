@@ -4,7 +4,8 @@ import { Bloom, ChromaticAberration, EffectComposer, Noise, Scanline, Vignette }
 import { BlendFunction } from 'postprocessing'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { WEZLY, type Stan, type Wezel } from './stan'
+import type { Stan, Wezel } from './typy'
+import { kolorObszaru, pozycjaWezla } from './uklad'
 
 const CYJAN = new THREE.Color('#4fd6ff')
 const SZKARLAT = new THREE.Color('#ff2944')
@@ -234,15 +235,14 @@ const pasmo = (): [number, number, number] => {
 }
 
 /* ---------------- Twój świat: węzły połączone z rdzeniem ---------------- */
-function pozycja(w: Wezel): THREE.Vector3 {
-  return new THREE.Vector3(Math.cos(w.kat) * w.promien * 0.82, w.wysokosc, Math.sin(w.kat) * w.promien * 0.62)
-}
-
-function Siec({ aktywny }: { stan: Stan; aktywny: string }) {
+function Siec({ wezly, aktywny }: { wezly: Wezel[]; aktywny: string | null }) {
   const obr = useRef<THREE.Group>(null)
   const pakiet = useRef<THREE.Mesh>(null)
   const linie = useRef<Record<string, { material: { dashOffset: number } } | null>>({})
-  const poz = useMemo(() => Object.fromEntries(WEZLY.map((w) => [w.id, pozycja(w)])), [])
+  const poz = useMemo(
+    () => Object.fromEntries(wezly.map((w, i) => [w.id, new THREE.Vector3(...pozycjaWezla(i, wezly.length))])),
+    [wezly],
+  )
   useFrame((s, d) => {
     if (obr.current) obr.current.rotation.y = Math.sin(s.clock.elapsedTime * 0.08) * 0.12
     for (const id in linie.current) {
@@ -250,17 +250,20 @@ function Siec({ aktywny }: { stan: Stan; aktywny: string }) {
       if (l) l.material.dashOffset -= d * (id === aktywny ? 1.6 : 0.25)
     }
     if (pakiet.current) {
+      const cel = aktywny ? poz[aktywny] : undefined
+      pakiet.current.visible = !!cel
+      if (!cel) return
       const t = (s.clock.elapsedTime * 0.7) % 1
-      pakiet.current.position.copy(poz[aktywny]).multiplyScalar(t)
+      pakiet.current.position.copy(cel).multiplyScalar(t)
       pakiet.current.scale.setScalar(0.6 + Math.sin(t * Math.PI) * 0.8)
     }
   })
   return (
     <group ref={obr} rotation={[0.08, 0, 0]}>
-      {WEZLY.map((w) => {
+      {wezly.map((w) => {
         const p = poz[w.id]
         const akt = w.id === aktywny
-        const kol = akt ? '#ff2944' : w.kolor
+        const kol = akt ? '#ff2944' : kolorObszaru(w.obszar)
         return (
           <group key={w.id}>
             <Line ref={(r) => { linie.current[w.id] = r as never }} points={[[0, 0, 0], p.toArray()]}
@@ -337,7 +340,7 @@ function Rdzen({ stan }: { stan: Stan }) {
   )
 }
 
-export default function Scena({ stan, aktywny }: { stan: Stan; aktywny: string }) {
+export default function Scena({ stan, wezly, fokus }: { stan: Stan; wezly: Wezel[]; fokus: string | null }) {
   return (
     <Canvas dpr={[1, 2]} camera={{ position: [0, 1.2, 10.5], fov: 38 }} gl={{ antialias: false, powerPreference: 'high-performance' }}>
       <color attach="background" args={['#010307']} />
@@ -347,7 +350,7 @@ export default function Scena({ stan, aktywny }: { stan: Stan; aktywny: string }
         <group scale={0.62}>
           <Rdzen stan={stan} />
         </group>
-        <Siec stan={stan} aktywny={aktywny} />
+        <Siec wezly={wezly} aktywny={fokus} />
       </group>
       <Czastki stan={stan} ile={9000} generuj={chmura} rozmiar={2.2} />
       <Czastki stan={stan} ile={7000} generuj={pasmo} rozmiar={1.6} udzialAkcentu={0.08} />

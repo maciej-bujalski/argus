@@ -1,214 +1,142 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import Scena from './Scena'
-import { WEZLY, type Stan } from './stan'
+import { Luk, Oscyloskop, Panel, Widmo, useFps } from './hud/elementy'
+import { powiedz, syntezaDostepna, useRozpoznawanie } from './glos'
+import { usePolaczenie } from './polaczenie'
+import { kolorObszaru } from './uklad'
 
-const liczba1 = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const liczba0 = new Intl.NumberFormat('pl-PL')
+const liczba1 = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const godzina = () => new Date().toLocaleTimeString('pl-PL')
-const hex = () => Math.floor(Math.random() * 0xffff).toString(16).toUpperCase().padStart(4, '0')
+const BRAK = '—'
+const MAX_WPISOW = 9
 
-type Wpis = { czas: string; tekst: string; typ?: 'akcent' | 'ok' }
+// Zakładki z dalszych etapów: nieaktywne, podpis pokazuje się po najechaniu
+const ZAKLADKI = [
+  { nazwa: 'Rdzeń', etap: null },
+  { nazwa: 'Sieć', etap: 3 },
+  { nazwa: 'Live', etap: 4 },
+  { nazwa: 'Miasto', etap: 7 },
+  { nazwa: 'Dane', etap: 6 },
+]
 
-/* ---------- drobne elementy HUD ---------- */
-function Panel({ kod, tytul, status, children, className = '' }: {
-  kod: string; tytul: string; status?: string; children: React.ReactNode; className?: string
-}) {
-  return (
-    <section className={`panel ${className}`}>
-      <header>
-        <span className="kod">{kod}</span>
-        <h3>{tytul}</h3>
-        {status && <span className="pstatus">{status}</span>}
-      </header>
-      <div className="panel-tresc">{children}</div>
-      <i className="rog r1" /><i className="rog r2" />
-    </section>
-  )
+// Ozdobny kod z id węzła (stały dla danego węzła)
+function kodWezla(id: string): string {
+  let h = 0
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) & 0xffff
+  return `0x${h.toString(16).toUpperCase().padStart(4, '0')}`
 }
 
-function Luk({ wartosc, etykieta, tekst, kolor = 'var(--cyjan)' }: { wartosc: number; etykieta: string; tekst: string; kolor?: string }) {
-  const r = 26, obw = 2 * Math.PI * r * 0.75
-  return (
-    <div className="luk">
-      <svg viewBox="0 0 64 64">
-        <circle cx="32" cy="32" r={r} className="luk-tlo" strokeDasharray={`${obw} 999`} />
-        <circle cx="32" cy="32" r={r} className="luk-wart" stroke={kolor} strokeDasharray={`${obw * Math.min(wartosc, 1)} 999`} />
-        <circle cx="32" cy="32" r="19" className="luk-wew" />
-      </svg>
-      <b>{tekst}</b>
-      <small>{etykieta}</small>
-    </div>
-  )
-}
-
-function Oscyloskop({ stan }: { stan: Stan }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  const stanRef = useRef(stan)
-  stanRef.current = stan
-  useEffect(() => {
-    const c = ref.current!, ctx = c.getContext('2d')!
-    let raf = 0
-    const rysuj = (t: number) => {
-      const w = (c.width = c.clientWidth * devicePixelRatio), h = (c.height = c.clientHeight * devicePixelRatio)
-      ctx.clearRect(0, 0, w, h)
-      ctx.strokeStyle = 'rgba(79,214,255,.12)'
-      ctx.lineWidth = 1
-      for (let x = 0; x < w; x += w / 12) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke() }
-      ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke()
-      const s = stanRef.current
-      const amp = s === 'mowie' ? 0.38 : s === 'mysle' ? 0.22 : 0.08
-      const kol = s === 'mysle' ? '255,41,68' : '120,225,255'
-      for (const [przes, alfa] of [[0, 1], [0.6, 0.35]] as const) {
-        ctx.beginPath()
-        for (let x = 0; x <= w; x += 2) {
-          const k = x / w
-          const y = h / 2 + Math.sin(k * 22 + t / 180 + przes) * h * amp * Math.sin(k * Math.PI) *
-            (0.6 + 0.4 * Math.sin(k * 61 + t / 90)) + (Math.random() - 0.5) * h * 0.03
-          if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
-        }
-        ctx.strokeStyle = `rgba(${kol},${alfa})`
-        ctx.lineWidth = 1.4 * devicePixelRatio
-        ctx.shadowColor = `rgba(${kol},.9)`; ctx.shadowBlur = 8
-        ctx.stroke()
-      }
-      raf = requestAnimationFrame(rysuj)
-    }
-    raf = requestAnimationFrame(rysuj)
-    return () => cancelAnimationFrame(raf)
-  }, [])
-  return <canvas ref={ref} className="oscyloskop" />
-}
-
-function Widmo({ stan }: { stan: Stan }) {
-  const [poziomy, setPoziomy] = useState<number[]>(Array(32).fill(0))
-  useEffect(() => {
-    const id = setInterval(() => {
-      setPoziomy((p) => p.map((_, i) => {
-        const srodek = 1 - Math.abs(i - 15.5) / 16
-        const baza = stan === 'mowie' ? 0.35 + Math.random() * 0.65 : stan === 'mysle' ? 0.15 + Math.random() * 0.3 : Math.random() * 0.12
-        return Math.min(1, baza * (0.4 + srodek * 0.8))
-      }))
-    }, 90)
-    return () => clearInterval(id)
-  }, [stan])
-  return (
-    <div className="widmo">
-      {poziomy.map((p, i) => <i key={i} style={{ transform: `scaleY(${0.08 + p})` }} className={p > 0.7 ? 'szczyt' : ''} />)}
-    </div>
-  )
-}
-
-function useFps() {
-  const [fps, setFps] = useState(60)
-  useEffect(() => {
-    let n = 0, t0 = performance.now(), raf = 0
-    const petla = (t: number) => {
-      n++
-      if (t - t0 > 1000) { setFps(Math.round((n * 1000) / (t - t0))); n = 0; t0 = t }
-      raf = requestAnimationFrame(petla)
-    }
-    raf = requestAnimationFrame(petla)
-    return () => cancelAnimationFrame(raf)
-  }, [])
-  return fps
-}
-
-/* ---------- aplikacja ---------- */
 export default function App() {
-  const [stan, setStan] = useState<Stan>('czuwanie')
-  const [aktywny, setAktywny] = useState('paczkomaty')
+  const p = usePolaczenie()
+  const { stan, swiat, fokus, polaczony, pytanie, odpowiedz, blad, wymiany, czasOdpowiedzi } = p
   const [zegar, setZegar] = useState(godzina())
-  const [dziennik, setDziennik] = useState<Wpis[]>([])
-  const [pytanie, setPytanie] = useState('')
-  const [odpowiedz, setOdpowiedz] = useState('Dobry wieczór, sir. Wszystkie systemy pracują w normie. Twój świat jest zsynchronizowany.')
-  const [pokazane, setPokazane] = useState(0)
   const [pole, setPole] = useState('')
-  const [opoznienie, setOpoznienie] = useState<number | null>(null)
-  const [wymiany, setWymiany] = useState(0)
+  const [pokazane, setPokazane] = useState(0)
+  const [skanId, setSkanId] = useState<string | null>(null)
   const fps = useFps()
 
-  const loguj = useCallback((tekst: string, typ?: Wpis['typ']) =>
-    setDziennik((d) => [{ czas: godzina(), tekst, typ }, ...d].slice(0, 9)), [])
+  const wezly = useMemo(() => swiat?.wezly ?? [], [swiat])
+  const wolny = polaczony && stan === 'czuwanie'
+
+  /* ---------- mowa ---------- */
+  const { zapytaj } = p
+  const naTekst = useCallback((t: string) => { if (wolny) zapytaj(t) }, [wolny, zapytaj])
+  const glos = useRozpoznawanie({ naTekst, slowoBudzace: 'argus' })
+  const syntezaOk = syntezaDostepna()
+  const lokalne = glos.dostepne ? [] : [{ czas: godzina(), tekst: 'Rozpoznawanie mowy niedostępne, użyj Chrome', rodzaj: 'akcent' as const }]
+  const dziennik = [...p.dziennik, ...lokalne].slice(0, MAX_WPISOW)
+
+  // Po odpowiedzi: mówimy ją na głos, potem dajemy znać backendowi (mowienie_koniec)
+  const odpRef = useRef(odpowiedz)
+  odpRef.current = odpowiedz
+  const koniecRef = useRef(p.mowienieKoniec)
+  koniecRef.current = p.mowienieKoniec
+  useEffect(() => {
+    if (wymiany === 0) return
+    void powiedz(odpRef.current).then(() => koniecRef.current())
+  }, [wymiany])
+
+  // Spacja = jednorazowe nasłuchiwanie (poza polami tekstowymi i przyciskami)
+  const razRef = useRef(glos.sluchajRaz)
+  razRef.current = glos.sluchajRaz
+  useEffect(() => {
+    const klawisz = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat) return
+      const t = e.target as HTMLElement | null
+      if (t && ['INPUT', 'TEXTAREA', 'BUTTON', 'SELECT'].includes(t.tagName)) return
+      e.preventDefault()
+      razRef.current()
+    }
+    addEventListener('keydown', klawisz)
+    return () => removeEventListener('keydown', klawisz)
+  }, [])
 
   useEffect(() => {
     const id = setInterval(() => setZegar(godzina()), 1000)
-    loguj('Rdzeń zainicjalizowany', 'ok')
-    loguj(`Wczytano świat: ${WEZLY.length} obszarów, 1 284 węzły`)
-    loguj('Synteza mowy: pl-PL')
     return () => clearInterval(id)
-  }, [loguj])
+  }, [])
 
-  // W spoczynku rdzeń "rozgląda się" po świecie
+  // Spoczynek, zanim padnie pierwsze pytanie: rdzeń "rozgląda się" po świecie (tylko wizualnie)
   useEffect(() => {
-    if (stan !== 'czuwanie') return
+    if (stan !== 'czuwanie' || fokus !== null || wezly.length < 2) return
     const id = setInterval(() => {
-      setAktywny((a) => {
-        const i = WEZLY.findIndex((w) => w.id === a)
-        const n = WEZLY[(i + 1) % WEZLY.length]
-        loguj(`Skan obszaru: ${n.nazwa} · 0x${hex()}`)
-        return n.id
+      setSkanId((a) => {
+        const i = wezly.findIndex((w) => w.id === a)
+        return wezly[(i + 1) % wezly.length].id
       })
     }, 4200)
     return () => clearInterval(id)
-  }, [stan, loguj])
+  }, [stan, fokus, wezly])
 
-  // efekt maszyny do pisania
+  const aktywnyId = fokus ?? skanId
+  const wezel = wezly.find((w) => w.id === aktywnyId) ?? wezly[0] ?? null
+  const indeksWezla = wezel ? wezly.indexOf(wezel) : -1
+
+  /* ---------- odpowiedź: efekt maszyny do pisania ---------- */
+  const powitanie = polaczony ? 'Systemy pracują, sir. Czekam na polecenie.' : 'Rdzeń jest offline, sir. Uruchom serwer na porcie 8765.'
+  const tekstOdp = blad ?? (odpowiedz || (stan === 'mysle' ? '…' : powitanie))
+  const poprzedni = useRef('')
   useEffect(() => {
-    setPokazane(0)
-    const id = setInterval(() => setPokazane((p) => (p >= odpowiedz.length ? p : p + 2)), 18)
+    // nowy tekst, który nie jest ciągiem dalszym poprzedniego, pisze się od początku
+    if (!tekstOdp.startsWith(poprzedni.current)) setPokazane(0)
+    poprzedni.current = tekstOdp
+  }, [tekstOdp])
+  const dlugoscRef = useRef(0)
+  dlugoscRef.current = tekstOdp.length
+  useEffect(() => {
+    const id = setInterval(() => setPokazane((n) => (n >= dlugoscRef.current ? n : n + 2)), 18)
     return () => clearInterval(id)
-  }, [odpowiedz])
+  }, [])
 
-  const powiedz = (tekst: string) => new Promise<void>((gotowe) => {
-    if (!('speechSynthesis' in window)) return gotowe()
-    speechSynthesis.cancel()
-    const u = new SpeechSynthesisUtterance(tekst)
-    u.lang = 'pl-PL'; u.rate = 1.02; u.pitch = 0.8
-    const pl = speechSynthesis.getVoices().filter((g) => g.lang.startsWith('pl'))
-    u.voice = pl.find((g) => /krzysztof|jacek|marek/i.test(g.name)) ?? pl[0] ?? null
-    u.onend = u.onerror = () => gotowe()
-    speechSynthesis.speak(u)
-    setTimeout(gotowe, 30000)
-  })
-
-  const zapytaj = async (e: FormEvent) => {
+  const wyslij = (e: FormEvent) => {
     e.preventDefault()
     const tekst = pole.trim()
-    if (!tekst || stan !== 'czuwanie') return
+    if (!tekst || !wolny) return
     setPole('')
-    setPytanie(tekst)
-    setOdpowiedz('…')
-    setStan('mysle')
-    const cel = WEZLY.find((w) => tekst.toLowerCase().includes(w.nazwa.toLowerCase().split(' ')[0])) ?? WEZLY.find((w) => w.id === 'internet')!
-    setAktywny(cel.id)
-    loguj(`Zapytanie → ${cel.nazwa}`, 'akcent')
-    const t0 = performance.now()
-    let wynik: string
-    try {
-      const r = await fetch('/api/rozmowa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tekst }) })
-      const d = await r.json()
-      if (!r.ok) throw new Error(d.detail)
-      wynik = d.odpowiedz
-      const s = (performance.now() - t0) / 1000
-      setOpoznienie(s)
-      setWymiany((w) => w + 1)
-      loguj(`Odpowiedź w ${liczba1.format(s)} s`, 'ok')
-    } catch {
-      wynik = 'Rdzeń językowy jest offline, sir. Uruchom serwer na porcie 8765.'
-      loguj('Brak połączenia z mózgiem', 'akcent')
-    }
-    setOdpowiedz(wynik)
-    setStan('mowie')
-    await powiedz(wynik)
-    setStan('czuwanie')
+    zapytaj(tekst)
   }
 
-  const wezel = WEZLY.find((w) => w.id === aktywny)!
   const etykietaStanu = { czuwanie: 'Czuwanie', mysle: 'Analiza', mowie: 'Transmisja' }[stan]
+
+  const moduly: [string, 'ok' | 'off', string][] = [
+    ['Rdzeń językowy', polaczony ? 'ok' : 'off', polaczony ? 'online' : 'offline'],
+    ['Rozpoznawanie mowy', glos.dostepne ? 'ok' : 'off', glos.dostepne ? 'Chrome' : 'brak'],
+    ['Synteza mowy', syntezaOk ? 'ok' : 'off', syntezaOk ? 'pl-PL' : 'brak'],
+    ['Świat wiedzy', swiat ? 'ok' : 'off', swiat ? `${liczba0.format(swiat.wezly.length)} obsz.` : BRAK],
+    ['Graf wiedzy', 'off', 'etap 3'],
+    ['Internet', 'off', 'etap 4'],
+    ['Agent zadań', 'off', 'etap 5'],
+    ['Miasto 3D', 'off', 'etap 7'],
+  ]
+  const aktywneModuly = moduly.filter((m) => m[1] === 'ok').length
+
+  const aktywnosc = swiat?.aktywnosc_24h ?? []
+  const maxAkt = Math.max(1, ...aktywnosc)
 
   return (
     <div className={`app stan-${stan}`}>
-      <div className="scena"><Scena stan={stan} aktywny={aktywny} /></div>
+      <div className="scena"><Scena stan={stan} wezly={wezly} fokus={wezel?.id ?? null} /></div>
       <div className="siatka-hud" />
       <i className="naroznik n-lg" /><i className="naroznik n-pg" /><i className="naroznik n-ld" /><i className="naroznik n-pd" />
 
@@ -218,43 +146,61 @@ export default function App() {
           <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" /><circle cx="20" cy="20" r="11" className="l2" /><path d="M12 15h16l-8 14z" /></svg>
           <div>
             <h1>A.R.G.U.S</h1>
-            <p>Ultra core · v0.1 · <span className="mig">●</span> online</p>
+            <p>Ultra core · v0.1 · <span className="mig">●</span> {polaczony ? 'online' : 'offline'}</p>
           </div>
         </div>
         <nav>
-          {['Rdzeń', 'Sieć', 'Live', 'Miasto', 'Dane'].map((n, i) => (
-            <button key={n} className={i === 0 ? 'akt' : ''}><span>0{i + 1}</span>{n}</button>
+          {ZAKLADKI.map((z, i) => (
+            <button
+              key={z.nazwa}
+              className={i === 0 ? 'akt' : ''}
+              disabled={z.etap !== null}
+              aria-disabled={z.etap !== null}
+              title={z.etap !== null ? `etap ${z.etap}` : undefined}
+              data-etap={z.etap !== null ? `etap ${z.etap}` : undefined}
+            >
+              <span>0{i + 1}</span>{z.nazwa}
+            </button>
           ))}
         </nav>
         <div className="pasek-prawo">
-          <div className="chip"><span className="kropka ok" />Mózg · Claude</div>
-          <div className="chip"><span className="kropka ok" />Pamięć · lokalna</div>
+          <div className="chip"><span className={`kropka ${polaczony ? 'ok' : ''}`} />Rdzeń · {polaczony ? 'online' : 'offline'}</div>
+          <div className="chip"><span className={`kropka ${swiat ? 'ok' : ''}`} />Świat · {swiat ? `${liczba0.format(swiat.liczba_wezlow)} węzłów` : BRAK}</div>
           <div className="zegar">{zegar}<small>{new Date().toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short' })}</small></div>
         </div>
       </header>
 
       {/* lewa kolumna */}
       <aside className="kolumna lewa">
-        <Panel kod="A·01" tytul="Moduły systemu" status="6/8">
+        <Panel kod="A·01" tytul="Moduły systemu" status={`${aktywneModuly}/${moduly.length}`}>
           <ul className="moduly">
-            {[['Rdzeń językowy', 1, 'ok'], ['Rozpoznawanie mowy', 0.92, 'ok'], ['Synteza mowy', 0.88, 'ok'], ['Pamięć wektorowa', 0.74, 'ok'],
-              ['Graf wiedzy', 0.81, 'ok'], ['Internet', 0.66, 'ok'], ['Agent zadań', 0.0, 'off'], ['Miasto 3D', 0.0, 'off']].map(([n, v, s]) => (
-              <li key={n as string} className={s as string}>
+            {moduly.map(([n, s, opis]) => (
+              <li key={n} className={s}>
                 <span>{n}</span>
-                <i><b style={{ width: `${(v as number) * 100}%` }} /></i>
-                <em>{s === 'ok' ? `${Math.round((v as number) * 100)}%` : 'etap 3'}</em>
+                <i><b style={{ width: s === 'ok' ? '100%' : '0%' }} /></i>
+                <em>{opis}</em>
               </li>
             ))}
           </ul>
         </Panel>
         <Panel kod="A·02" tytul="Sygnał głosowy" status={etykietaStanu}>
           <Oscyloskop stan={stan} />
-          <div className="podpis-osc"><span>16 kHz</span><span>pl-PL</span><span>VAD {stan === 'czuwanie' ? 'cisza' : 'aktywny'}</span></div>
+          <div className="podpis-osc"><span>pl-PL</span><span>mikrofon {glos.slucha ? 'słucha' : 'cisza'}</span><span>nasłuch {glos.nasluch ? 'wł.' : 'wył.'}</span></div>
+          <button
+            type="button"
+            className={`nasluch ${glos.nasluch ? 'wl' : ''}`}
+            onClick={glos.przelaczNasluch}
+            disabled={!glos.dostepne}
+            title={glos.dostepne ? undefined : 'Użyj Chrome'}
+            aria-pressed={glos.nasluch}
+          >
+            Nasłuch: Argus · {glos.nasluch ? 'wł.' : 'wył.'}
+          </button>
         </Panel>
         <Panel kod="A·03" tytul="Dziennik zdarzeń" className="dziennik">
           <ol>
             {dziennik.map((w, i) => (
-              <li key={`${w.czas}-${i}`} className={w.typ}><time>{w.czas}</time>{w.tekst}</li>
+              <li key={`${w.czas}-${i}`} className={w.rodzaj === 'info' ? undefined : w.rodzaj}><time>{w.czas}</time>{w.tekst}</li>
             ))}
           </ol>
         </Panel>
@@ -262,32 +208,31 @@ export default function App() {
 
       {/* prawa kolumna */}
       <aside className="kolumna prawa">
-        <Panel kod="B·01" tytul="Diagnostyka" status="nominalnie">
+        <Panel kod="B·01" tytul="Diagnostyka" status={polaczony ? 'nominalnie' : 'offline'}>
           <div className="luki">
-            <Luk wartosc={fps / 120} tekst={String(fps)} etykieta="kl./s" />
-            <Luk wartosc={opoznienie ? Math.min(opoznienie / 10, 1) : 0} tekst={opoznienie ? liczba1.format(opoznienie) : '–'} etykieta="odp. s" kolor="var(--szkarlat)" />
-            <Luk wartosc={Math.min(wymiany / 20, 1)} tekst={String(wymiany)} etykieta="wymiany" />
+            <Luk wartosc={fps / 120} tekst={liczba0.format(fps)} etykieta="kl./s" />
+            <Luk wartosc={czasOdpowiedzi ? Math.min(czasOdpowiedzi / 10, 1) : 0} tekst={czasOdpowiedzi !== null ? liczba1.format(czasOdpowiedzi) : BRAK} etykieta="odp. s" kolor="var(--szkarlat)" />
+            <Luk wartosc={Math.min(wymiany / 20, 1)} tekst={liczba0.format(wymiany)} etykieta="wymiany" />
           </div>
         </Panel>
         <Panel kod="B·02" tytul="Fokus rdzenia" status={stan === 'mysle' ? 'analiza' : 'skan'} className="fokus">
-          <div className="fokus-glowa" style={{ ['--k' as string]: stan === 'mysle' ? 'var(--szkarlat)' : wezel.kolor }}>
+          <div className="fokus-glowa" style={{ ['--k' as string]: stan === 'mysle' ? 'var(--szkarlat)' : wezel ? kolorObszaru(wezel.obszar) : 'var(--cyjan)' }}>
             <span className="romb" />
-            <div><b>{wezel.nazwa}</b><small>{wezel.opis}</small></div>
-            <code>0x{wezel.id.length.toString(16).toUpperCase()}A{wezel.kat.toFixed(2).replace('.', '')}</code>
+            <div><b>{wezel?.nazwa ?? BRAK}</b><small>{wezel?.opis ?? 'brak danych świata'}</small></div>
+            <code>{wezel ? kodWezla(wezel.id) : BRAK}</code>
           </div>
           <dl>
-            <dt>Węzły</dt><dd>{liczba0.format(Math.round(wezel.promien * 61))}</dd>
-            <dt>Połączenia</dt><dd>{liczba0.format(Math.round(wezel.promien * 287))}</dd>
-            <dt>Ostatnia zmiana</dt><dd>{['2 h temu', 'wczoraj', '3 dni temu'][wezel.nazwa.length % 3]}</dd>
-            <dt>Źródła</dt><dd>repo · notatki · pdf</dd>
+            <dt>Obszar</dt><dd>{wezel?.obszar ?? BRAK}</dd>
+            <dt>Pozycja</dt><dd>{wezel ? `${liczba0.format(indeksWezla + 1)} / ${liczba0.format(wezly.length)}` : BRAK}</dd>
+            <dt>Węzły świata</dt><dd>{swiat ? liczba0.format(swiat.liczba_wezlow) : BRAK}</dd>
+            <dt>Połączenia</dt><dd>{swiat ? liczba0.format(swiat.liczba_polaczen) : BRAK}</dd>
           </dl>
         </Panel>
         <Panel kod="B·03" tytul="Aktywność · 24 h">
           <div className="slupki">
-            {Array.from({ length: 24 }, (_, i) => {
-              const v = 0.15 + Math.abs(Math.sin(i * 0.7 + 1)) * 0.6 * (i > 7 && i < 23 ? 1 : 0.25)
-              return <i key={i} style={{ height: `${v * 100}%` }} className={i === new Date().getHours() ? 'teraz' : ''} />
-            })}
+            {(aktywnosc.length ? aktywnosc : Array(24).fill(0)).map((x, i) => (
+              <i key={i} style={{ height: `${(0.08 + 0.92 * (x / maxAkt)) * 100}%` }} className={i === new Date().getHours() ? 'teraz' : ''} />
+            ))}
           </div>
           <div className="podpis-osc"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
         </Panel>
@@ -296,21 +241,33 @@ export default function App() {
       {/* środek: podpis rdzenia */}
       <div className="podpis-rdzenia">
         <span className="linia" />
-        <div><b>{etykietaStanu}</b><small>rdzeń · {wezel.nazwa.toLowerCase()}</small></div>
+        <div><b>{etykietaStanu}</b><small>rdzeń{wezel ? ` · ${wezel.nazwa.toLowerCase()}` : ''}</small></div>
         <span className="linia" />
       </div>
 
       {/* dół: rozmowa */}
       <section className="rozmowa">
         {pytanie && <p className="ty"><span>Ty ›</span> {pytanie}</p>}
-        <p className="odp">{odpowiedz.slice(0, pokazane)}<span className="kursor">▍</span></p>
-        <form onSubmit={zapytaj} className="wejscie">
-          <button type="button" className="mik" aria-label="Mów">
+        <p className={`odp ${blad ? 'blad' : ''}`}>{tekstOdp.slice(0, pokazane)}<span className="kursor">▍</span></p>
+        <form onSubmit={wyslij} className="wejscie">
+          <button
+            type="button"
+            className={`mik ${glos.slucha ? 'slucha' : ''}`}
+            aria-label="Mów"
+            onClick={glos.sluchajRaz}
+            disabled={!glos.dostepne}
+            title={glos.dostepne ? 'Mów (spacja)' : 'Użyj Chrome'}
+          >
             <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
           </button>
-          <input value={pole} onChange={(e) => setPole(e.target.value)} placeholder="Wydaj polecenie albo powiedz „Argus”…" />
+          <input
+            value={pole}
+            onChange={(e) => setPole(e.target.value)}
+            disabled={!wolny}
+            placeholder={polaczony ? 'Wydaj polecenie albo powiedz „Argus”…' : 'Rdzeń offline…'}
+          />
           <span className="skrot">⏎</span>
-          <button type="submit" className="wyslij">Wykonaj</button>
+          <button type="submit" className="wyslij" disabled={!wolny}>Wykonaj</button>
         </form>
         <Widmo stan={stan} />
       </section>

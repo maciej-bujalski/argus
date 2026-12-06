@@ -180,3 +180,18 @@ nav button.akt::after { content: ''; position: absolute; left: 14px; right: 14px
   .rozmowa { width: calc(100% - 600px); min-width: 380px; }
   nav button { padding: 7px 11px; letter-spacing: 0.14em; }
 }
+
+/* ---------- stany dodane przy podłączeniu do danych ---------- */
+nav button[disabled] { cursor: not-allowed; opacity: 0.45; }
+nav button[disabled]:hover { color: var(--tekst-s); }
+/* nav ma clip-path, więc podpis zakrywa etykietę wewnątrz przycisku */
+nav button[data-etap]:hover::after { content: attr(data-etap); position: absolute; inset: 0; display: grid; place-items: center;
+  font-family: var(--mono); font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--cyjan-j); background: rgba(4, 12, 20, 0.96); }
+.odp.blad { color: #ffd6dc; text-shadow: 0 0 16px rgba(255, 41, 68, 0.55); }
+.mik.slucha { border-color: var(--szkarlat); background: rgba(255, 41, 68, 0.18); box-shadow: 0 0 16px var(--szkarlat-s); animation: mig 1s steps(2) infinite; }
+.mik:disabled, .wyslij:disabled, .nasluch:disabled { opacity: 0.4; cursor: not-allowed; }
+.wejscie input:disabled { opacity: 0.55; }
+.nasluch { width: 100%; margin-top: 10px; padding: 7px 10px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--tekst-s); border: 1px solid var(--cyjan-ss); background: rgba(79, 214, 255, 0.04); cursor: pointer; }
+.nasluch:hover:not(:disabled) { box-shadow: 0 0 12px var(--cyjan-s); color: var(--cyjan-j); }
+.nasluch.wl { color: var(--cyjan-j); border-color: var(--cyjan); background: rgba(79, 214, 255, 0.12); }

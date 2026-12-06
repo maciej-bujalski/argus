@@ -14,7 +14,7 @@ SLOWA_OBSZARU: dict[str, tuple[str, ...]] = {
     "projekty": ("projekt",),
     "wiedza": ("wiedz", "notat"),
     "kariera": ("karier", "rekrut", "praca", "pracy", "prace"),
-    "internet": ("internet",),
+    "internet": ("internet", "internec"),
 }
 
 

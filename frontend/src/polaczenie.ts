@@ -51,7 +51,8 @@ export function reduktor(s: StanAplikacji, z: Akcja): StanAplikacji {
     case 'stan':
       return { ...s, stan: z.stan }
     case 'pytanie':
-      return { ...s, pytanie: z.tekst, odpowiedz: '', blad: null }
+      // fokus czyścimy: serwer wysyła `fokus` tylko, gdy pytanie pasuje do węzła świata
+      return { ...s, pytanie: z.tekst, odpowiedz: '', blad: null, fokus: null }
     case 'fokus':
       return { ...s, fokus: z.wezel }
     case 'fragment':

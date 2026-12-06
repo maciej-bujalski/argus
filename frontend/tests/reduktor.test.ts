@@ -16,6 +16,11 @@ describe('reduktor', () => {
     expect(s.pytanie).toBe('Co słychać?')
   })
 
+  it('nowe pytanie czyści fokus (gdy nic nie pasuje, serwer nie wyśle fokusu)', () => {
+    const s0: StanAplikacji = { ...stanPoczatkowy, fokus: 'rowery' }
+    expect(reduktor(s0, { typ: 'pytanie', tekst: 'Jak się masz?' }).fokus).toBeNull()
+  })
+
   it('odpowiedz nadpisuje tekst, ustawia czas i zwiększa wymiany', () => {
     const s0: StanAplikacji = { ...stanPoczatkowy, odpowiedz: 'frag' }
     const s = reduktor(s0, { typ: 'odpowiedz', tekst: 'Pełna.', czas_s: 1.5 })

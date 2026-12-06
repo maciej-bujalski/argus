@@ -26,7 +26,7 @@ export type Wpis = {
 export type Zdarzenie =
   | { typ: 'stan'; stan: Stan }
   | { typ: 'pytanie'; tekst: string }
-  | { typ: 'fokus'; wezel: string }
+  | { typ: 'fokus'; wezel: string } // tylko gdy pytanie pasuje do węzła świata
   | { typ: 'fragment'; tekst: string }
   | { typ: 'odpowiedz'; tekst: string; czas_s: number }
   | { typ: 'blad'; tekst: string }

@@ -1,13 +1,20 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
+
+// Porty z env: testy e2e startują własne serwery i nie ruszają tych z `make dev`
+const portBackendu = process.env.ARGUS_PORT ?? '8765'
+const portVite = Number(process.env.ARGUS_VITE_PORT ?? 5180)
 
 export default defineConfig({
   plugins: [react()],
+  // Testy Playwrighta (e2e) uruchamia osobno `npx playwright test`
+  test: { exclude: ['e2e/**', 'node_modules/**'] },
   server: {
-    port: 5180,
+    port: portVite,
+    strictPort: true,
     proxy: {
-      '/api': 'http://127.0.0.1:8765',
-      '/ws': { target: 'ws://127.0.0.1:8765', ws: true },
+      '/api': `http://127.0.0.1:${portBackendu}`,
+      '/ws': { target: `ws://127.0.0.1:${portBackendu}`, ws: true },
     },
   },
 })

@@ -1,4 +1,4 @@
-.PHONY: test dev
+.PHONY: test dev e2e
 
 test:
 	cd backend && uv run pytest -q
@@ -9,3 +9,6 @@ dev:
 	(cd backend && uv run argus --demo) & \
 	(cd frontend && npm run dev) & \
 	wait
+
+e2e:
+	cd frontend && npx playwright test

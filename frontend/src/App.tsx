@@ -127,7 +127,7 @@ export default function App() {
     ['Rdzeń językowy', polaczony ? 'ok' : 'off', polaczony ? 'online' : 'offline'],
     ['Rozpoznawanie mowy', glos.dostepne ? 'ok' : 'off', glos.dostepne ? 'Chrome' : 'brak'],
     ['Synteza mowy', syntezaOk ? 'ok' : 'off', syntezaOk ? 'pl-PL' : 'brak'],
-    ['Świat wiedzy', swiat ? 'ok' : 'off', swiat ? `${liczba(swiat.wezly.length)} obsz.` : BRAK],
+    ['Świat wiedzy', swiat ? 'ok' : 'off', swiat ? `${liczba(new Set(swiat.wezly.map((w) => w.obszar)).size)} obsz.` : BRAK],
     ['Graf wiedzy', 'off', 'etap 3'],
     ['Internet', 'off', 'etap 4'],
     ['Agent zadań', 'off', 'etap 4'],
@@ -150,7 +150,7 @@ export default function App() {
           <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" /><circle cx="20" cy="20" r="11" className="l2" /><path d="M12 15h16l-8 14z" /></svg>
           <div>
             <h1>A.R.G.U.S</h1>
-            <p>Ultra core · v0.1 · <span className="mig">●</span> {polaczony ? 'online' : 'offline'}</p>
+            <p>Ultra core · etap 1 · <span className="mig">●</span> {polaczony ? 'online' : 'offline'}</p>
           </div>
         </div>
         <nav>
@@ -214,7 +214,7 @@ export default function App() {
       <aside className="kolumna prawa">
         <Panel kod="B·01" tytul="Diagnostyka" status={polaczony ? 'nominalnie' : 'offline'}>
           <div className="luki">
-            <Luk wartosc={fps / 120} tekst={liczba(fps)} etykieta="kl./s" />
+            <Luk wartosc={fps / 120} tekst={fps > 0 ? liczba(fps) : BRAK} etykieta="kl./s" />
             <Luk wartosc={czasOdpowiedzi ? Math.min(czasOdpowiedzi / 10, 1) : 0} tekst={czasOdpowiedzi !== null ? liczbaDz(czasOdpowiedzi) : BRAK} etykieta="odp. s" kolor="var(--szkarlat)" />
             <Luk wartosc={Math.min(wymiany / 20, 1)} tekst={liczba(wymiany)} etykieta="wymiany" />
           </div>

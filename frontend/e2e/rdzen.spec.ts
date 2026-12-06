@@ -12,6 +12,7 @@ test('strona się renderuje', async ({ page }) => {
   await expect(page.getByText('Rdzeń · online')).toBeVisible()
   // Etykiety węzłów pojawiają się po pierwszej klatce sceny
   await expect(page.locator('.etykieta')).toHaveCount(7, { timeout: 30_000 })
+  await expect(page.getByText('4 obsz.')).toBeVisible()
   expect(bledy).toEqual([])
 })
 

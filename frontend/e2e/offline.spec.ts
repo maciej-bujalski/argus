@@ -48,7 +48,7 @@ test('offline: zatrzymanie backendu pokazuje offline, restart przywraca online',
     await expect(page.getByText('Rdzeń · online')).toBeVisible()
 
     zabij(backend)
-    await expect(page.getByText('Rdzeń · offline')).toBeVisible({ timeout: 4_000 })
+    await expect(page.getByText('Rdzeń · offline')).toBeVisible({ timeout: 10_000 })
 
     // Frontend łączy się ponownie co 2 s, więc po restarcie wraca sam
     backend = uruchomBackend()

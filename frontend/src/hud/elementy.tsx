@@ -91,7 +91,7 @@ export function Widmo({ stan }: { stan: Stan }) {
 }
 
 export function useFps() {
-  const [fps, setFps] = useState(60)
+  const [fps, setFps] = useState(0) // 0 = jeszcze nie zmierzono
   useEffect(() => {
     let n = 0, t0 = performance.now(), raf = 0
     const petla = (t: number) => {

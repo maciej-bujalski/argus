@@ -21,6 +21,13 @@ Projekt jest w trakcie budowy. Poniżej to, co działa po etapie 1, i plan reszt
 - **Odporność na awarie:** po zerwaniu połączenia pasek pokazuje „offline” i frontend łączy się ponownie
   co 2 sekundy; mózg niedostępny albo zbyt długie pytanie kończy się komunikatem, a nie zawieszonym ekranem.
 
+Prywatność: rozpoznawanie mowy w Chrome działa w chmurze Google, a w trybie `claude` treść rozmów idzie do
+Anthropic. Lokalny głos i lokalny model to etapy 5 i 8; do tego czasu nie traktuj ARGUS-a jak narzędzia
+w pełni offline (tryb `--mozg atrapa` nie wysyła nic poza przeglądarką, o ile nie używasz mikrofonu).
+
+Serwer odrzuca połączenia z cudzych stron (kontrola nagłówków `Origin` i `Host`): przyjmuje tylko `localhost`
+i `127.0.0.1`.
+
 Czego jeszcze nie ma: pamięci wiedzy, własnych danych, narzędzi i agenta, lokalnego głosu i modelu.
 
 ## Wymagania
@@ -30,7 +37,8 @@ Czego jeszcze nie ma: pamięci wiedzy, własnych danych, narzędzi i agenta, lok
 - Chrome (albo Edge), jeśli ma działać głos
 - Mózg, do wyboru:
   - zalogowany [Claude Code](https://claude.com/claude-code) (`claude auth login`): ARGUS woła `claude -p`
-    i korzysta z subskrypcji autora, nic nie idzie przez żaden serwer pośredni, całość działa tylko lokalnie;
+    na koncie Claude Code osoby, która go uruchamia. Pytania i odpowiedzi trafiają więc do Anthropic,
+    a serwer ARGUS-a nasłuchuje tylko na `127.0.0.1`;
   - `--mozg atrapa`: atrapa, która odpowiada kilkoma gotowymi zdaniami. Wystarczy do obejrzenia interfejsu
     i do testów, nie wymaga niczego.
 
@@ -50,8 +58,10 @@ cd backend
 uv run argus                    # prawdziwy Claude
 uv run argus --mozg atrapa      # bez modelu
 uv run argus --model opus       # inny model Claude
-uv run argus --port 9000        # inny port (Vite czyta ARGUS_PORT)
+uv run argus --port 9000        # inny port
 ```
+
+Przy innym porcie Vite też musi wiedzieć, gdzie jest backend: `cd frontend && ARGUS_PORT=9000 npm run dev`.
 
 Serwer słucha tylko na `127.0.0.1`. Po `npm run build` w `frontend/` backend sam podaje zbudowany interfejs
 pod adresem http://127.0.0.1:8765, bez Vite.
@@ -95,7 +105,7 @@ Z serwera do przeglądarki:
 |-----|------|-----------|
 | `stan` | `stan`: `czuwanie` / `mysle` / `mowie` | zmiana stanu rdzenia |
 | `pytanie` | `tekst` | potwierdzenie przyjętego pytania |
-| `fokus` | `wezel` | węzeł świata, którego dotyczy pytanie |
+| `fokus` | `wezel` | węzeł świata, którego dotyczy pytanie (tylko gdy coś pasuje; przy rozmowie ogólnej brak) |
 | `fragment` | `tekst` | kolejny kawałek odpowiedzi |
 | `odpowiedz` | `tekst`, `czas_s` | cała odpowiedź i czas jej wygenerowania |
 | `dziennik` | `czas`, `tekst`, `rodzaj` | wpis do dziennika zdarzeń |

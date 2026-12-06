@@ -190,8 +190,12 @@ nav button[data-etap]:hover::after { content: attr(data-etap); position: absolut
 .odp.blad { color: #ffd6dc; text-shadow: 0 0 16px rgba(255, 41, 68, 0.55); }
 .mik.slucha { border-color: var(--szkarlat); background: rgba(255, 41, 68, 0.18); box-shadow: 0 0 16px var(--szkarlat-s); animation: mig 1s steps(2) infinite; }
 .mik:disabled, .wyslij:disabled, .nasluch:disabled { opacity: 0.4; cursor: not-allowed; }
-.wejscie input:disabled { opacity: 0.55; }
+.wejscie input[readonly] { opacity: 0.55; cursor: not-allowed; }
 .nasluch { width: 100%; margin-top: 10px; padding: 7px 10px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
   color: var(--tekst-s); border: 1px solid var(--cyjan-ss); background: rgba(79, 214, 255, 0.04); cursor: pointer; }
 .nasluch:hover:not(:disabled) { box-shadow: 0 0 12px var(--cyjan-s); color: var(--cyjan-j); }
 .nasluch.wl { color: var(--cyjan-j); border-color: var(--cyjan); background: rgba(79, 214, 255, 0.12); }
+
+/* węzły po prawej stronie: etykieta rośnie w stronę rdzenia, żeby nie wchodzić pod panele */
+.etykieta.lewo { flex-direction: row-reverse; transform: translate(-58%, -60%); text-align: right; }
+.etykieta.lewo div { border-left: 0; border-right: 2px solid var(--k); background: linear-gradient(270deg, rgba(3, 10, 18, 0.85), rgba(3, 10, 18, 0.3)); }

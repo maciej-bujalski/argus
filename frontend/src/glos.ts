@@ -34,9 +34,9 @@ export function powiedz(tekst: string): Promise<void> {
     u.pitch = 0.8
     const pl = speechSynthesis.getVoices().filter((g) => g.lang.toLowerCase().startsWith('pl'))
     u.voice = pl.find((g) => /krzysztof|male|mężczyzna/i.test(g.name)) ?? pl[0] ?? null
-    u.onend = u.onerror = () => gotowe()
+    const limit = setTimeout(() => { speechSynthesis.cancel(); gotowe() }, LIMIT_MOWY_MS)
+    u.onend = u.onerror = () => { clearTimeout(limit); gotowe() }
     speechSynthesis.speak(u)
-    setTimeout(gotowe, LIMIT_MOWY_MS)
   })
 }
 
@@ -62,6 +62,13 @@ function konstruktor(): Konstruktor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
 }
 
+function opisBledu(kod: string): string {
+  if (kod === 'not-allowed' || kod === 'service-not-allowed') return 'Brak dostępu do mikrofonu'
+  if (kod === 'audio-capture') return 'Nie znaleziono mikrofonu'
+  if (kod === 'network') return 'Usługa rozpoznawania mowy niedostępna'
+  return 'Błąd rozpoznawania mowy'
+}
+
 type Opcje = { naTekst(t: string): void; slowoBudzace: 'argus' }
 
 export function useRozpoznawanie({ naTekst }: Opcje) {
@@ -69,6 +76,7 @@ export function useRozpoznawanie({ naTekst }: Opcje) {
   const dostepne = Ctor !== null
   const [slucha, setSlucha] = useState(false)
   const [nasluch, setNasluch] = useState(false)
+  const [blad, setBlad] = useState<string | null>(null)
 
   const nasluchRef = useRef(false)
   const razRef = useRef(false)
@@ -106,7 +114,15 @@ export function useRozpoznawanie({ naTekst }: Opcje) {
         if (e.results[i].isFinal) obsluz(e.results[i][0].transcript.trim())
       }
     }
-    rec.onerror = () => {}
+    rec.onerror = (e) => {
+      // "no-speech" i "aborted" są normalne; reszta (mikrofon, sieć) kończy nasłuch, żeby nie restartować w pętli
+      if (e.error === 'no-speech' || e.error === 'aborted') return
+      nasluchRef.current = false
+      razRef.current = false
+      czekaRef.current = false
+      setNasluch(false)
+      setBlad(opisBledu(e.error))
+    }
     rec.onend = () => {
       if (aktualne.current !== rec) return // zastąpione nowym
       aktualne.current = null
@@ -135,6 +151,7 @@ export function useRozpoznawanie({ naTekst }: Opcje) {
       if (!razRef.current) zatrzymaj()
     } else {
       nasluchRef.current = true
+      setBlad(null)
       setNasluch(true)
       if (!aktualne.current) uruchom()
     }
@@ -143,6 +160,7 @@ export function useRozpoznawanie({ naTekst }: Opcje) {
   const sluchajRaz = useCallback(() => {
     if (!dostepne) return
     zatrzymaj()
+    setBlad(null)
     razRef.current = true
     czekaRef.current = false
     uruchom()
@@ -156,5 +174,5 @@ export function useRozpoznawanie({ naTekst }: Opcje) {
     r?.abort()
   }, [])
 
-  return { slucha, nasluch, przelaczNasluch, sluchajRaz, dostepne }
+  return { slucha, nasluch, przelaczNasluch, sluchajRaz, dostepne, blad }
 }

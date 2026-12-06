@@ -6,7 +6,7 @@ export function pozycjaWezla(indeks: number, ile: number): [number, number, numb
   const promien = 4.0 + (indeks % 3) * 0.1 // 4.0–4.2
   const t = ile > 1 ? indeks / (ile - 1) : 0
   const y = -1.9 + t * 4.4 // od przodu (nisko) do tyłu (wysoko)
-  return [Math.cos(kat) * promien * 0.82, y, Math.sin(kat) * promien * 0.62]
+  return [Math.cos(kat) * promien * 0.72, y, Math.sin(kat) * promien * 0.62]
 }
 
 const KOLORY: Record<string, string> = {

@@ -278,7 +278,7 @@ function Siec({ wezly, aktywny }: { wezly: Wezel[]; aktywny: string | null }) {
               <meshBasicMaterial color={jasny(kol, 2)} toneMapped={false} transparent opacity={0.8} side={THREE.DoubleSide} />
             </mesh>
             <Html position={p} center zIndexRange={[5, 0]}>
-              <div className={`etykieta ${akt ? 'aktywna' : ''}`} style={{ ['--k' as string]: kol }}>
+              <div className={`etykieta ${akt ? 'aktywna' : ''} ${p.x > 0.5 ? 'lewo' : ''}`} style={{ ['--k' as string]: kol }}>
                 <span className="et-kropka" />
                 <div>
                   <b>{w.nazwa}</b>

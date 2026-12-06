@@ -18,7 +18,7 @@ describe('pozycjaWezla', () => {
   it('promień mieści się w 4.0-4.2 (po skalowaniu osi)', () => {
     for (let i = 0; i < 7; i++) {
       const [x, , z] = pozycjaWezla(i, 7)
-      expect(Math.abs(x)).toBeLessThanOrEqual(4.2 * 0.82 + 1e-9)
+      expect(Math.abs(x)).toBeLessThanOrEqual(4.2 * 0.72 + 1e-9)
       expect(Math.abs(z)).toBeLessThanOrEqual(4.2 * 0.62 + 1e-9)
     }
   })

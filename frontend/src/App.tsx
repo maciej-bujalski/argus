@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import Scena from './Scena'
 import { Luk, Oscyloskop, Panel, Widmo, useFps } from './hud/elementy'
 import { powiedz, syntezaDostepna, useRozpoznawanie } from './glos'
+import { liczba, liczbaDz } from './format'
 import { usePolaczenie } from './polaczenie'
 import { kolorObszaru } from './uklad'
 
-const liczba0 = new Intl.NumberFormat('pl-PL')
-const liczba1 = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const godzina = () => new Date().toLocaleTimeString('pl-PL')
 const BRAK = '—'
 const MAX_WPISOW = 9
@@ -44,7 +43,11 @@ export default function App() {
   const naTekst = useCallback((t: string) => { if (wolny) zapytaj(t) }, [wolny, zapytaj])
   const glos = useRozpoznawanie({ naTekst, slowoBudzace: 'argus' })
   const syntezaOk = syntezaDostepna()
-  const lokalne = glos.dostepne ? [] : [{ czas: godzina(), tekst: 'Rozpoznawanie mowy niedostępne, użyj Chrome', rodzaj: 'akcent' as const }]
+  const czasBladu = useMemo(() => godzina(), [glos.blad]) // eslint-disable-line react-hooks/exhaustive-deps
+  const lokalne = [
+    ...(glos.blad ? [{ czas: czasBladu, tekst: glos.blad, rodzaj: 'akcent' as const }] : []),
+    ...(glos.dostepne ? [] : [{ czas: czasBladu, tekst: 'Rozpoznawanie mowy niedostępne, użyj Chrome', rodzaj: 'akcent' as const }]),
+  ]
   const dziennik = [...p.dziennik, ...lokalne].slice(0, MAX_WPISOW)
 
   // Po odpowiedzi: mówimy ją na głos, potem dajemy znać backendowi (mowienie_koniec)
@@ -123,10 +126,10 @@ export default function App() {
     ['Rdzeń językowy', polaczony ? 'ok' : 'off', polaczony ? 'online' : 'offline'],
     ['Rozpoznawanie mowy', glos.dostepne ? 'ok' : 'off', glos.dostepne ? 'Chrome' : 'brak'],
     ['Synteza mowy', syntezaOk ? 'ok' : 'off', syntezaOk ? 'pl-PL' : 'brak'],
-    ['Świat wiedzy', swiat ? 'ok' : 'off', swiat ? `${liczba0.format(swiat.wezly.length)} obsz.` : BRAK],
+    ['Świat wiedzy', swiat ? 'ok' : 'off', swiat ? `${liczba(swiat.wezly.length)} obsz.` : BRAK],
     ['Graf wiedzy', 'off', 'etap 3'],
     ['Internet', 'off', 'etap 4'],
-    ['Agent zadań', 'off', 'etap 5'],
+    ['Agent zadań', 'off', 'etap 4'],
     ['Miasto 3D', 'off', 'etap 7'],
   ]
   const aktywneModuly = moduly.filter((m) => m[1] === 'ok').length
@@ -165,7 +168,7 @@ export default function App() {
         </nav>
         <div className="pasek-prawo">
           <div className="chip"><span className={`kropka ${polaczony ? 'ok' : ''}`} />Rdzeń · {polaczony ? 'online' : 'offline'}</div>
-          <div className="chip"><span className={`kropka ${swiat ? 'ok' : ''}`} />Świat · {swiat ? `${liczba0.format(swiat.liczba_wezlow)} węzłów` : BRAK}</div>
+          <div className="chip"><span className={`kropka ${swiat ? 'ok' : ''}`} />Świat · {swiat ? `${liczba(swiat.liczba_wezlow)} węzłów` : BRAK}</div>
           <div className="zegar">{zegar}<small>{new Date().toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short' })}</small></div>
         </div>
       </header>
@@ -210,9 +213,9 @@ export default function App() {
       <aside className="kolumna prawa">
         <Panel kod="B·01" tytul="Diagnostyka" status={polaczony ? 'nominalnie' : 'offline'}>
           <div className="luki">
-            <Luk wartosc={fps / 120} tekst={liczba0.format(fps)} etykieta="kl./s" />
-            <Luk wartosc={czasOdpowiedzi ? Math.min(czasOdpowiedzi / 10, 1) : 0} tekst={czasOdpowiedzi !== null ? liczba1.format(czasOdpowiedzi) : BRAK} etykieta="odp. s" kolor="var(--szkarlat)" />
-            <Luk wartosc={Math.min(wymiany / 20, 1)} tekst={liczba0.format(wymiany)} etykieta="wymiany" />
+            <Luk wartosc={fps / 120} tekst={liczba(fps)} etykieta="kl./s" />
+            <Luk wartosc={czasOdpowiedzi ? Math.min(czasOdpowiedzi / 10, 1) : 0} tekst={czasOdpowiedzi !== null ? liczbaDz(czasOdpowiedzi) : BRAK} etykieta="odp. s" kolor="var(--szkarlat)" />
+            <Luk wartosc={Math.min(wymiany / 20, 1)} tekst={liczba(wymiany)} etykieta="wymiany" />
           </div>
         </Panel>
         <Panel kod="B·02" tytul="Fokus rdzenia" status={stan === 'mysle' ? 'analiza' : 'skan'} className="fokus">
@@ -223,9 +226,9 @@ export default function App() {
           </div>
           <dl>
             <dt>Obszar</dt><dd>{wezel?.obszar ?? BRAK}</dd>
-            <dt>Pozycja</dt><dd>{wezel ? `${liczba0.format(indeksWezla + 1)} / ${liczba0.format(wezly.length)}` : BRAK}</dd>
-            <dt>Węzły świata</dt><dd>{swiat ? liczba0.format(swiat.liczba_wezlow) : BRAK}</dd>
-            <dt>Połączenia</dt><dd>{swiat ? liczba0.format(swiat.liczba_polaczen) : BRAK}</dd>
+            <dt>Pozycja</dt><dd>{wezel ? `${liczba(indeksWezla + 1)} / ${liczba(wezly.length)}` : BRAK}</dd>
+            <dt>Węzły świata</dt><dd>{swiat ? liczba(swiat.liczba_wezlow) : BRAK}</dd>
+            <dt>Połączenia</dt><dd>{swiat ? liczba(swiat.liczba_polaczen) : BRAK}</dd>
           </dl>
         </Panel>
         <Panel kod="B·03" tytul="Aktywność · 24 h">
@@ -263,7 +266,7 @@ export default function App() {
           <input
             value={pole}
             onChange={(e) => setPole(e.target.value)}
-            disabled={!wolny}
+            readOnly={!wolny}
             placeholder={polaczony ? 'Wydaj polecenie albo powiedz „Argus”…' : 'Rdzeń offline…'}
           />
           <span className="skrot">⏎</span>

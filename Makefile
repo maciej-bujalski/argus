@@ -2,6 +2,7 @@
 
 test:
 	cd backend && uv run pytest -q
+	cd frontend && npx vitest run
 
 dev:
 	trap 'kill 0' EXIT INT TERM; \

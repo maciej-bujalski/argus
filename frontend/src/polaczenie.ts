@@ -95,13 +95,13 @@ export function usePolaczenie() {
 
   const pobierzSwiat = useCallback(async () => {
     if (swiatPobrany.current) return
+    swiatPobrany.current = true // także w trakcie pobierania, żeby dwa równoległe żądania nie podmieniały świata
     try {
       const odp = await fetch('/api/swiat')
-      if (!odp.ok) return
+      if (!odp.ok) throw new Error('swiat')
       setSwiat((await odp.json()) as Swiat)
-      swiatPobrany.current = true
     } catch {
-      // backend jeszcze niedostępny: spróbujemy przy następnym połączeniu
+      swiatPobrany.current = false // backend jeszcze niedostępny: spróbujemy przy następnym połączeniu
     }
   }, [])
 

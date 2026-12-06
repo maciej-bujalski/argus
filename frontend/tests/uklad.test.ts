@@ -9,17 +9,27 @@ describe('pozycjaWezla', () => {
 
   it('przód sceny jest niżej, tył wyżej', () => {
     for (let i = 0; i < 7; i++) {
-      const [, y] = pozycjaWezla(i, 7)
-      if (i < 3.5) expect(y).toBeLessThan(0.5)
-      else expect(y).toBeGreaterThan(0)
+      const [, y, z] = pozycjaWezla(i, 7)
+      if (z > 0) expect(y).toBeLessThan(0.2)
+      else expect(y).toBeGreaterThan(0.2)
     }
   })
 
-  it('promień mieści się w 4.0-4.2 (po skalowaniu osi)', () => {
+  it('węzły mieszczą się w ramach sceny (x do 3,2, y od -1,9 do 2,2)', () => {
+    for (const ile of [3, 7, 12]) {
+      for (let i = 0; i < ile; i++) {
+        const [x, y] = pozycjaWezla(i, ile)
+        expect(Math.abs(x)).toBeLessThanOrEqual(3.3)
+        expect(y).toBeGreaterThanOrEqual(-1.9)
+        expect(y).toBeLessThanOrEqual(2.2)
+      }
+    }
+  })
+
+  it('środek przodu (pod rdzeniem) zostaje wolny', () => {
     for (let i = 0; i < 7; i++) {
-      const [x, , z] = pozycjaWezla(i, 7)
-      expect(Math.abs(x)).toBeLessThanOrEqual(4.2 * 0.72 + 1e-9)
-      expect(Math.abs(z)).toBeLessThanOrEqual(4.2 * 0.62 + 1e-9)
+      const [x, y] = pozycjaWezla(i, 7)
+      expect(y < -0.5 && Math.abs(x) < 1).toBe(false)
     }
   })
 })

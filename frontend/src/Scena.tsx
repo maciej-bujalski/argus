@@ -2,7 +2,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Grid, Html, Line } from '@react-three/drei'
 import { Bloom, ChromaticAberration, EffectComposer, Noise, Scanline, Vignette } from '@react-three/postprocessing'
 import { BlendFunction } from 'postprocessing'
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import type { Stan, Wezel } from './typy'
 import { kolorObszaru, pozycjaWezla } from './uklad'
@@ -239,6 +239,9 @@ function Siec({ wezly, aktywny }: { wezly: Wezel[]; aktywny: string | null }) {
   const obr = useRef<THREE.Group>(null)
   const pakiet = useRef<THREE.Mesh>(null)
   const linie = useRef<Record<string, { material: { dashOffset: number } } | null>>({})
+  // Etykiety (drei Html) dopinają się do elementu, do którego R3F podłącza zdarzenia. Gdy ten element zmienia się
+  // po zamontowaniu, Html zrywa i tworzy swój root w trakcie renderu (błąd React 19), więc czekamy, aż będzie stały.
+  const polaczone = useThree((st) => st.events.connected)
   const poz = useMemo(
     () => Object.fromEntries(wezly.map((w, i) => [w.id, new THREE.Vector3(...pozycjaWezla(i, wezly.length))])),
     [wezly],
@@ -277,15 +280,15 @@ function Siec({ wezly, aktywny }: { wezly: Wezel[]; aktywny: string | null }) {
               <ringGeometry args={[0.16, 0.18, 48]} />
               <meshBasicMaterial color={jasny(kol, 2)} toneMapped={false} transparent opacity={0.8} side={THREE.DoubleSide} />
             </mesh>
-            <Html position={p} center zIndexRange={[5, 0]}>
-              <div className={`etykieta ${akt ? 'aktywna' : ''} ${p.x > 0.5 ? 'lewo' : ''}`} style={{ ['--k' as string]: kol }}>
+            {polaczone && <Html position={p} center zIndexRange={[5, 0]}>
+              <div className={`etykieta ${akt ? 'aktywna' : ''} ${p.x > 1.9 ? 'lewo' : ''}`} style={{ ['--k' as string]: kol }}>
                 <span className="et-kropka" />
                 <div>
                   <b>{w.nazwa}</b>
                   <small>{akt ? 'analiza…' : w.opis}</small>
                 </div>
               </div>
-            </Html>
+            </Html>}
           </group>
         )
       })}
@@ -340,7 +343,8 @@ function Rdzen({ stan }: { stan: Stan }) {
   )
 }
 
-export default function Scena({ stan, wezly, fokus }: { stan: Stan; wezly: Wezel[]; fokus: string | null }) {
+// memo: App odświeża się co kilkanaście ms (maszyna do pisania, FPS), a scena ma się renderować tylko przy zmianie danych
+function Scena({ stan, wezly, fokus }: { stan: Stan; wezly: Wezel[]; fokus: string | null }) {
   return (
     <Canvas dpr={[1, 2]} camera={{ position: [0, 1.2, 10.5], fov: 38 }} gl={{ antialias: false, powerPreference: 'high-performance' }}>
       <color attach="background" args={['#010307']} />
@@ -366,3 +370,5 @@ export default function Scena({ stan, wezly, fokus }: { stan: Stan; wezly: Wezel
     </Canvas>
   )
 }
+
+export default memo(Scena)

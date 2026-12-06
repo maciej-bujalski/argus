@@ -199,3 +199,4 @@ nav button[data-etap]:hover::after { content: attr(data-etap); position: absolut
 /* węzły po prawej stronie: etykieta rośnie w stronę rdzenia, żeby nie wchodzić pod panele */
 .etykieta.lewo { flex-direction: row-reverse; transform: translate(-58%, -60%); text-align: right; }
 .etykieta.lewo div { border-left: 0; border-right: 2px solid var(--k); background: linear-gradient(270deg, rgba(3, 10, 18, 0.85), rgba(3, 10, 18, 0.3)); }
+.chip { white-space: nowrap; }

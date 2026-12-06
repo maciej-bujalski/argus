@@ -48,7 +48,8 @@ export default function App() {
     ...(glos.blad ? [{ czas: czasBladu, tekst: glos.blad, rodzaj: 'akcent' as const }] : []),
     ...(glos.dostepne ? [] : [{ czas: czasBladu, tekst: 'Rozpoznawanie mowy niedostępne, użyj Chrome', rodzaj: 'akcent' as const }]),
   ]
-  const dziennik = [...p.dziennik, ...lokalne].slice(0, MAX_WPISOW)
+  // wpisy lokalne na początku, żeby nie wypadały z listy, gdy serwer ma już komplet wpisów
+  const dziennik = [...lokalne, ...p.dziennik].slice(0, MAX_WPISOW)
 
   // Po odpowiedzi: mówimy ją na głos, potem dajemy znać backendowi (mowienie_koniec)
   const odpRef = useRef(odpowiedz)

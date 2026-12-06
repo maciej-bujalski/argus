@@ -5,7 +5,7 @@ description = "Osobisty asystent ARGUS"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
-    "uvicorn>=0.32",
+    "uvicorn[standard]>=0.32",
 ]
 
 [dependency-groups]

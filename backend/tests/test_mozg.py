@@ -136,12 +136,6 @@ def test_brak_programu_claude_to_blad(tmp_path):
         list(mozg.strumien("hej"))
 
 
-def test_odpowiedz_to_zlaczony_strumien(tmp_path):
-    mozg = MozgClaude(uruchom_strumien=FalszywyStrumien(LINIE), katalog=tmp_path)
-
-    assert mozg.odpowiedz("hej") == "Do usług"
-
-
 def test_atrapa_zwraca_kolejne_odpowiedzi():
     atrapa = MozgAtrapa(["Raz dwa.", "Trzy."], opoznienie_s=0)
 

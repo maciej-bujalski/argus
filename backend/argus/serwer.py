@@ -1,57 +1,99 @@
-"""Serwer ARGUS-a: udostępnia interfejs HUD i API rozmowy.
+"""Serwer ARGUS-a: API HTTP, kanał WebSocket rozmowy i (opcjonalnie) zbudowany HUD.
 
-Uruchomienie: uv run python -m argus.serwer
+Uruchomienie: uv run argus (patrz argus/__main__.py).
 """
 
+import asyncio
+import json
+import logging
+import time
+from collections.abc import Callable
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, field_validator
 
-from argus.mozg import BladMozgu, MozgClaude
+from argus.mozg import Mozg
+from argus.rozmowa import Rozmowa
+from argus.swiat import Swiat
 
-STATYCZNE = Path(__file__).parent / "static"
-
-
-class Wiadomosc(BaseModel):
-    tekst: str
-
-    @field_validator("tekst")
-    @classmethod
-    def niepusty(cls, v: str) -> str:
-        if not v.strip():
-            raise ValueError("Pusta wiadomość.")
-        return v.strip()
+logger = logging.getLogger(__name__)
 
 
-def utworz_aplikacje(mozg) -> FastAPI:
+def utworz_aplikacje(
+    fabryka_mozgu: Callable[[], Mozg],
+    swiat: Swiat,
+    frontend: Path | None = None,
+) -> FastAPI:
     app = FastAPI(title="A.R.G.U.S")
 
-    @app.get("/")
-    def interfejs():
-        return FileResponse(STATYCZNE / "index.html")
-
-    # Zwykła funkcja (nie async): FastAPI uruchomi ją w osobnym wątku,
-    # więc czekanie na model nie blokuje serwera.
-    @app.post("/api/rozmowa")
-    def rozmowa(w: Wiadomosc):
-        try:
-            return {"odpowiedz": mozg.odpowiedz(w.tekst)}
-        except BladMozgu as e:
-            raise HTTPException(status_code=503, detail=str(e)) from e
-
-    @app.post("/api/reset")
-    def reset():
-        mozg.reset()
+    @app.get("/api/zdrowie")
+    def zdrowie():
         return {"status": "ok"}
 
-    app.mount("/static", StaticFiles(directory=STATYCZNE), name="static")
+    @app.get("/api/swiat")
+    def dane_swiata():
+        return swiat.do_json()
+
+    @app.websocket("/ws")
+    async def kanal(ws: WebSocket):
+        await ws.accept()
+        blokada = asyncio.Lock()  # jedno wysyłanie naraz (odbiór i odpowiedź piszą równolegle)
+
+        async def wyslij(zdarzenie: dict) -> None:
+            # Odpowiedź w tle może skończyć się po zerwaniu połączenia: to nie błąd
+            try:
+                async with blokada:
+                    await ws.send_json(zdarzenie)
+            except (WebSocketDisconnect, RuntimeError):
+                pass
+
+        # Każde połączenie ma własną rozmowę i własny mózg (osobna sesja modelu)
+        rozmowa = Rozmowa(fabryka_mozgu(), swiat, wyslij, zegar=time.monotonic)
+        zadania: set[asyncio.Task] = set()
+
+        await wyslij({"typ": "stan", "stan": "czuwanie"})
+        await wyslij(
+            {
+                "typ": "dziennik",
+                "czas": time.strftime("%H:%M:%S"),
+                "tekst": "Połączono z rdzeniem",
+                "rodzaj": "ok",
+            }
+        )
+
+        try:
+            while True:
+                try:
+                    wiadomosc = json.loads(await ws.receive_text())
+                except WebSocketDisconnect:
+                    break
+                except json.JSONDecodeError:
+                    wiadomosc = None
+                typ = wiadomosc.get("typ") if isinstance(wiadomosc, dict) else None
+
+                if typ == "zapytaj":
+                    tekst = wiadomosc.get("tekst")
+                    # Odpowiedź leci jako zadanie, żeby pętla dalej czytała (reset, koniec mowy)
+                    zadanie = asyncio.create_task(
+                        rozmowa.zapytaj(tekst if isinstance(tekst, str) else "")
+                    )
+                    zadania.add(zadanie)
+                    zadanie.add_done_callback(zadania.discard)
+                    await asyncio.sleep(0)  # niech zadanie zdąży zająć stan "mysle"
+                elif typ == "reset":
+                    await rozmowa.reset()
+                elif typ == "mowienie_koniec":
+                    await rozmowa.mowienie_koniec()
+                else:
+                    await wyslij({"typ": "blad", "tekst": "Nieznane polecenie."})
+        finally:
+            # Zerwane połączenie: anulujemy trwającą odpowiedź (to zatrzymuje mózg)
+            for zadanie in list(zadania):
+                zadanie.cancel()
+            await asyncio.gather(*zadania, return_exceptions=True)
+
+    # Na końcu, żeby montaż pod "/" nie przykrył /api ani /ws
+    if frontend is not None:
+        app.mount("/", StaticFiles(directory=frontend, html=True), name="frontend")
     return app
-
-
-if __name__ == "__main__":
-    import uvicorn
-
-    uvicorn.run(utworz_aplikacje(MozgClaude()), host="127.0.0.1", port=8765)

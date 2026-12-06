@@ -195,10 +195,6 @@ class MozgClaude:
         if not oddano:
             raise BladMozgu("Model nie zwrócił żadnej odpowiedzi.")
 
-    def odpowiedz(self, tekst: str) -> str:
-        # Most dla starego serwera; zniknie razem z nim w zadaniu 5
-        return "".join(self.strumien(tekst))
-
     def reset(self) -> None:
         self.sesja = None
 

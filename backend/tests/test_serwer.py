@@ -1,63 +1,174 @@
+import threading
+import time
+
 from fastapi.testclient import TestClient
 
-from argus.mozg import BladMozgu
+from argus.demo import generuj_swiat_demo
+from argus.mozg import MozgAtrapa
 from argus.serwer import utworz_aplikacje
 
 
-class FalszywyMozg:
-    def __init__(self, blad=False):
-        self.blad = blad
-        self.zresetowany = False
+def _klient(fabryka=None, frontend=None):
+    swiat = generuj_swiat_demo()
+    return TestClient(utworz_aplikacje(fabryka or MozgAtrapa, swiat, frontend))
 
-    def odpowiedz(self, tekst):
-        if self.blad:
-            raise BladMozgu("brak połączenia")
-        return f"Echo: {tekst}"
+
+def _odbierz_do_stanu(ws, stan):
+    zdarzenia = []
+    while True:
+        z = ws.receive_json()
+        zdarzenia.append(z)
+        if z == {"typ": "stan", "stan": stan}:
+            return zdarzenia
+
+
+def test_swiat_demo_po_http():
+    r = _klient().get("/api/swiat")
+
+    assert r.status_code == 200
+    assert r.json() == generuj_swiat_demo().do_json()
+    assert "Ada Nowak" in r.text
+
+
+def test_zdrowie():
+    r = _klient().get("/api/zdrowie")
+
+    assert r.json() == {"status": "ok"}
+
+
+def test_ws_powitanie():
+    with _klient().websocket_connect("/ws") as ws:
+        assert ws.receive_json() == {"typ": "stan", "stan": "czuwanie"}
+        dziennik = ws.receive_json()
+        assert dziennik["typ"] == "dziennik"
+        assert dziennik["tekst"] == "Połączono z rdzeniem"
+
+
+def test_ws_pelna_rozmowa_z_atrapa():
+    with _klient().websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.receive_json()
+        ws.send_json({"typ": "zapytaj", "tekst": "Jak wygląda mój dzień?"})
+
+        zdarzenia = _odbierz_do_stanu(ws, "mowie")
+
+    typy = [z["typ"] for z in zdarzenia]
+    assert "pytanie" in typy and "fragment" in typy and "odpowiedz" in typy
+    assert typy.index("odpowiedz") < len(typy) - 1
+    odpowiedz = next(z for z in zdarzenia if z["typ"] == "odpowiedz")
+    assert odpowiedz["tekst"].startswith("Do usług")
+
+
+def test_ws_nieznane_polecenie():
+    with _klient().websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.receive_json()
+        ws.send_json({"typ": "coś"})
+
+        assert ws.receive_json() == {"typ": "blad", "tekst": "Nieznane polecenie."}
+
+
+def test_ws_niepoprawny_json_nie_zrywa_polaczenia():
+    with _klient().websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.receive_json()
+        ws.send_text("to nie json")
+        assert ws.receive_json() == {"typ": "blad", "tekst": "Nieznane polecenie."}
+        ws.send_text("[1, 2]")
+        assert ws.receive_json() == {"typ": "blad", "tekst": "Nieznane polecenie."}
+        ws.send_json({"typ": "coś"})
+        assert ws.receive_json()["typ"] == "blad"
+
+
+def test_ws_osobne_rozmowy():
+    mozgi = []
+
+    def fabryka():
+        mozgi.append(MozgAtrapa())
+        return mozgi[-1]
+
+    with _klient(fabryka).websocket_connect("/ws") as ws1:
+        ws1.receive_json()
+        ws1.receive_json()
+        ws1.send_json({"typ": "zapytaj", "tekst": "pierwsze"})
+        _odbierz_do_stanu(ws1, "mowie")
+        assert mozgi[0].numer == 1
+        ws1.send_json({"typ": "mowienie_koniec"})
+        _odbierz_do_stanu(ws1, "czuwanie")
+    # drugie połączenie z tego samego klienta
+    klient = _klient(fabryka)
+    with klient.websocket_connect("/ws") as a, klient.websocket_connect("/ws") as b:
+        for ws in (a, b):
+            ws.receive_json()
+            ws.receive_json()
+        a.send_json({"typ": "zapytaj", "tekst": "pytanie"})
+        _odbierz_do_stanu(a, "mowie")
+        a.send_json({"typ": "mowienie_koniec"})
+        _odbierz_do_stanu(a, "czuwanie")
+        a.send_json({"typ": "reset"})
+        assert a.receive_json()["tekst"] == "Nowa rozmowa"
+
+    assert len(mozgi) == 3
+    assert mozgi[1].numer == 0 and mozgi[2].numer == 0  # reset a nie ruszył b ani odwrotnie
+
+
+def test_ws_reset_dziala_podczas_odpowiedzi():
+    # Pętla odbioru czyta dalej w trakcie odpowiedzi: reset w "mysle" dostaje odmowę
+    mozg = MozgAtrapa(odpowiedzi=["jeden dwa trzy cztery pięć"], opoznienie_s=0.05)
+    with _klient(lambda: mozg).websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.receive_json()
+        ws.send_json({"typ": "zapytaj", "tekst": "dłuższe pytanie"})
+        ws.send_json({"typ": "reset"})
+        zdarzenia = _odbierz_do_stanu(ws, "mowie")
+
+    assert any("Reset możliwy po odpowiedzi" in z.get("tekst", "") for z in zdarzenia)
+
+
+class WolnyMozg:
+    """Mózg, który długo strumieniuje, dopóki nie zawoła się przerwij()."""
+
+    def __init__(self):
+        self.przerwano = threading.Event()
+        self.start = threading.Event()
+
+    def strumien(self, tekst):
+        self.start.set()
+        for _ in range(500):
+            if self.przerwano.is_set():
+                return
+            time.sleep(0.01)
+            yield "x "
+
+    def przerwij(self):
+        self.przerwano.set()
 
     def reset(self):
-        self.zresetowany = True
+        pass
 
 
-def test_strona_glowna_to_interfejs():
-    klient = TestClient(utworz_aplikacje(FalszywyMozg()))
+def test_rozlaczenie_w_trakcie_odpowiedzi_przerywa_mozg():
+    mozg = WolnyMozg()
+    with _klient(lambda: mozg).websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.receive_json()
+        ws.send_json({"typ": "zapytaj", "tekst": "długa odpowiedź"})
+        assert mozg.start.wait(5)
+        # wychodzimy z bloku with bez czekania na koniec odpowiedzi
 
-    r = klient.get("/")
-
-    assert r.status_code == 200
-    assert "A.R.G.U.S" in r.text
-
-
-def test_rozmowa_zwraca_odpowiedz_mozgu():
-    klient = TestClient(utworz_aplikacje(FalszywyMozg()))
-
-    r = klient.post("/api/rozmowa", json={"tekst": "Dzień dobry"})
-
-    assert r.status_code == 200
-    assert r.json() == {"odpowiedz": "Echo: Dzień dobry"}
+    assert mozg.przerwano.wait(5)
 
 
-def test_pusty_tekst_odrzucony():
-    klient = TestClient(utworz_aplikacje(FalszywyMozg()))
+def test_frontend_pod_korzeniem_nie_przykrywa_api(tmp_path):
+    (tmp_path / "index.html").write_text("<html>A.R.G.U.S</html>", encoding="utf-8")
+    klient = _klient(frontend=tmp_path)
 
-    r = klient.post("/api/rozmowa", json={"tekst": "   "})
-
-    assert r.status_code == 422
-
-
-def test_blad_mozgu_to_503():
-    klient = TestClient(utworz_aplikacje(FalszywyMozg(blad=True)))
-
-    r = klient.post("/api/rozmowa", json={"tekst": "hej"})
-
-    assert r.status_code == 503
-    assert "brak połączenia" in r.json()["detail"]
+    assert "A.R.G.U.S" in klient.get("/").text
+    assert klient.get("/api/zdrowie").json() == {"status": "ok"}
+    assert "Ada Nowak" in klient.get("/api/swiat").text
+    with klient.websocket_connect("/ws") as ws:
+        assert ws.receive_json()["typ"] == "stan"
 
 
-def test_reset_czysci_rozmowe():
-    mozg = FalszywyMozg()
-    klient = TestClient(utworz_aplikacje(mozg))
-
-    r = klient.post("/api/reset")
-
-    assert r.status_code == 200
-    assert mozg.zresetowany
+def test_bez_frontendu_korzen_nie_istnieje():
+    assert _klient().get("/").status_code == 404

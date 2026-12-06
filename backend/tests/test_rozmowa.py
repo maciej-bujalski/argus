@@ -298,3 +298,33 @@ def test_blad_wysylania_zamyka_strumien_od_razu():
     assert mozg.przerwano.is_set()
     assert mozg.zamkniety.wait(2)
     assert rozmowa.stan == "czuwanie"
+
+
+def test_pytanie_bez_dopasowania_nie_wysyla_fokusu():
+    async def scenariusz():
+        rozmowa, z = zbuduj(MozgAtrapa(["Dobrze."], opoznienie_s=0))
+        await rozmowa.zapytaj("Jak się masz?")
+        return z
+
+    z = asyncio.run(scenariusz())
+    assert "fokus" not in sygnatury(z)
+    assert sygnatury(z)[:2] == ["pytanie", "stan:mysle"]
+
+
+def test_mowienie_koniec_zaraz_po_odpowiedzi_jest_respektowane():
+    # Przeglądarka może odpowiedzieć na `odpowiedz` zanim serwer wyśle stan "mowie"
+    async def scenariusz():
+        zdarzenia: list[dict] = []
+        rozmowa = None
+
+        async def wyslij(zdarzenie: dict) -> None:
+            zdarzenia.append(zdarzenie)
+            if zdarzenie["typ"] == "odpowiedz":
+                await rozmowa.mowienie_koniec()  # klient odpowiada natychmiast
+
+        rozmowa = Rozmowa(MozgAtrapa(["Tak."], opoznienie_s=0), generuj_swiat_demo(), wyslij)
+        await rozmowa.zapytaj("rowery")
+        return rozmowa
+
+    rozmowa = asyncio.run(scenariusz())
+    assert rozmowa.stan == "czuwanie"

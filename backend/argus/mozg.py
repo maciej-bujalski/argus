@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Protocol
 
-from argus.osobowosc import INSTRUKCJA
+from argus.osobowosc import zbuduj_instrukcje
 
 LIMIT_CZASU_S = 120
 
@@ -105,8 +105,10 @@ class MozgClaude:
         model: str = "sonnet",
         katalog: Path = Path.home() / ".argus",
         uruchom_strumien: Callable[[list[str], Path], Iterable[str]] | None = None,
+        wlasciciel: str = "użytkownika",
     ):
         self.model = model
+        self.wlasciciel = wlasciciel
         self.katalog = Path(katalog)
         self.uruchom_strumien = uruchom_strumien or self._uruchom
         self.sesja: str | None = None
@@ -137,7 +139,7 @@ class MozgClaude:
             "--verbose",
             "--include-partial-messages",
             "--model", self.model,
-            "--system-prompt", INSTRUKCJA,
+            "--system-prompt", zbuduj_instrukcje(self.wlasciciel),
             # Argus tylko rozmawia: bez narzędzi, wtyczek i ustawień projektów
             "--tools", "",
             "--strict-mcp-config",
@@ -145,7 +147,8 @@ class MozgClaude:
         ]
         if self.sesja:
             polecenie += ["--resume", self.sesja]
-        return polecenie + [tekst]
+        # "--" kończy opcje: tekst zaczynający się od "-" nie może być wzięty za opcję CLI
+        return polecenie + ["--", tekst]
 
     def strumien(self, tekst: str) -> Iterator[str]:
         # Osobny katalog roboczy, żeby model nie wczytywał plików CLAUDE.md z projektów

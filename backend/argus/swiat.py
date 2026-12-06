@@ -7,7 +7,15 @@ Obszar = Literal["projekty", "wiedza", "kariera", "internet"]
 
 # ł nie rozkłada się w NFKD, więc obsługujemy polskie litery tablicą.
 _OGONKI = str.maketrans("ąćęłńóśźż", "acelnoszz")
-DOMYSLNY_FOKUS = "internet"
+
+# Rdzenie słów wskazujące cały obszar ("Co mam w projektach?"). Bez "prac": pasowałoby do
+# "Nad czym pracuję?", które nie jest pytaniem o karierę.
+SLOWA_OBSZARU: dict[str, tuple[str, ...]] = {
+    "projekty": ("projekt",),
+    "wiedza": ("wiedz", "notat"),
+    "kariera": ("karier", "rekrut", "praca", "pracy", "prace"),
+    "internet": ("internet",),
+}
 
 
 @dataclass(frozen=True)
@@ -50,13 +58,21 @@ def _wystepuje(fraza: str, tekst: str) -> bool:
     return re.search(r"(?<!\w)" + re.escape(fraza), tekst) is not None
 
 
-def dobierz_fokus(tekst: str, swiat: Swiat) -> str:
-    """Id węzła, którego nazwa lub słowo kluczowe występuje w tekście."""
+def dobierz_fokus(tekst: str, swiat: Swiat) -> str | None:
+    """Id węzła, którego dotyczy tekst, albo None, gdy nic nie pasuje.
+
+    Kolejność rozstrzygania:
+    1. nazwa lub słowo kluczowe węzła (pierwszy pasujący węzeł w kolejności świata);
+    2. rdzeń nazwy obszaru (SLOWA_OBSZARU, np. "projekt" -> projekty): pierwszy węzeł
+       tego obszaru, obszary sprawdzane w kolejności tablicy;
+    3. brak dopasowania: None (rozmowa ogólna, bez fokusu).
+    """
     znormalizowany = _normalizuj(tekst)
     for wezel in swiat.wezly:
-        if wezel.id == DOMYSLNY_FOKUS:
-            continue
         frazy = (wezel.nazwa, *wezel.slowa)
         if any(_wystepuje(_normalizuj(f), znormalizowany) for f in frazy):
             return wezel.id
-    return DOMYSLNY_FOKUS
+    for obszar, rdzenie in SLOWA_OBSZARU.items():
+        if any(_wystepuje(r, znormalizowany) for r in rdzenie):
+            return next((w.id for w in swiat.wezly if w.obszar == obszar), None)
+    return None

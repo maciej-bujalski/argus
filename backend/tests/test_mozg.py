@@ -77,8 +77,35 @@ def test_polecenie_strumieniowe(tmp_path):
     assert p[p.index("--setting-sources") + 1] == ""
     assert "ARGUS" in p[p.index("--system-prompt") + 1]
     assert p[p.index("--model") + 1] == "haiku"
-    assert p[-1] == "test"
+    assert p[-2:] == ["--", "test"]
     assert proces.katalogi[0] == tmp_path
+
+
+def test_tekst_z_myslnikiem_nie_jest_opcja_cli(tmp_path):
+    mozg = MozgClaude(katalog=tmp_path)
+
+    for tekst in ("-x", "--version", "--settings /tmp/x.json"):
+        assert mozg.zbuduj_polecenie(tekst)[-2:] == ["--", tekst]
+
+
+def test_pytanie_zaczynajace_sie_od_myslnika_dziala(tmp_path):
+    proces = FalszywyStrumien(LINIE)
+    mozg = MozgClaude(uruchom_strumien=proces, katalog=tmp_path)
+
+    assert list(mozg.strumien("-x nic")) == ["Do ", "usług"]
+    assert proces.polecenia[0][-2:] == ["--", "-x nic"]
+
+
+def test_instrukcja_zna_wlasciciela(tmp_path):
+    proces = FalszywyStrumien(LINIE)
+    mozg = MozgClaude(uruchom_strumien=proces, katalog=tmp_path, wlasciciel="Ada Nowak")
+
+    list(mozg.strumien("hej"))
+
+    p = proces.polecenia[0]
+    instrukcja = p[p.index("--system-prompt") + 1]
+    assert "asystent Ada Nowak" in instrukcja
+    assert "Macieja" not in instrukcja
 
 
 def test_katalog_roboczy_jest_tworzony(tmp_path):

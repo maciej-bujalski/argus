@@ -9,15 +9,35 @@ import logging
 import time
 from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from argus.mozg import Mozg
 from argus.rozmowa import Rozmowa
 from argus.swiat import Swiat
 
 logger = logging.getLogger(__name__)
+
+# Serwer jest tylko lokalny, więc tylko takie nazwy hosta mogą się pojawić w Host i Origin.
+HOSTY_LOKALNE = ("localhost", "127.0.0.1")
+_ORIGIN_LOKALNY = {"localhost", "127.0.0.1", "::1"}
+
+
+def origin_dozwolony(origin: str | None) -> bool:
+    """Brak Origin (klient spoza przeglądarki) albo lokalna nazwa hosta, dowolny port.
+
+    Przeglądarka dokłada Origin do każdego WebSocketu, a WebSocket nie podlega polityce
+    CORS, więc bez tej kontroli dowolna strona w sieci mogłaby gadać z naszym serwerem.
+    """
+    if origin is None:
+        return True
+    try:
+        return urlsplit(origin).hostname in _ORIGIN_LOKALNY
+    except ValueError:
+        return False
 
 
 def utworz_aplikacje(
@@ -26,6 +46,8 @@ def utworz_aplikacje(
     frontend: Path | None = None,
 ) -> FastAPI:
     app = FastAPI(title="A.R.G.U.S")
+    # Ochrona przed DNS rebindingiem: obca nazwa w nagłówku Host dostaje 400
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(HOSTY_LOKALNE))
 
     @app.get("/api/zdrowie")
     def zdrowie():
@@ -37,6 +59,9 @@ def utworz_aplikacje(
 
     @app.websocket("/ws")
     async def kanal(ws: WebSocket):
+        if not origin_dozwolony(ws.headers.get("origin")):
+            await ws.close(code=1008)  # naruszenie polityki: obca strona w przeglądarce
+            return
         await ws.accept()
         blokada = asyncio.Lock()  # jedno wysyłanie naraz (odbiór i odpowiedź piszą równolegle)
 
@@ -64,10 +89,12 @@ def utworz_aplikacje(
 
         try:
             while True:
-                try:
-                    wiadomosc = json.loads(await ws.receive_text())
-                except WebSocketDisconnect:
+                ramka = await ws.receive()
+                if ramka["type"] == "websocket.disconnect":
                     break
+                try:
+                    # Ramka binarna (bytes) nie jest poleceniem: zostaje None -> "Nieznane polecenie."
+                    wiadomosc = json.loads(ramka["text"]) if ramka.get("text") is not None else None
                 except json.JSONDecodeError:
                     wiadomosc = None
                 typ = wiadomosc.get("typ") if isinstance(wiadomosc, dict) else None

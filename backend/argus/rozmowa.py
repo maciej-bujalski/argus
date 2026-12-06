@@ -3,6 +3,7 @@
 Stany: czuwanie -> mysle -> mowie -> czuwanie. Rozmowa nie zna sieci: każde zdarzenie
 (słownik JSON, klucz `typ`) oddaje funkcji `wyslij`. Protokół zdarzeń jest wspólny
 z frontendem, więc zmiana kształtu słowników wymaga zmiany także po stronie HUD-a.
+Zdarzenie `fokus` leci tylko wtedy, gdy pytanie pasuje do jakiegoś węzła świata.
 """
 
 import asyncio
@@ -81,9 +82,13 @@ class Rozmowa:
             await self.wyslij({"typ": "pytanie", "tekst": tekst})
             await self.wyslij({"typ": "stan", "stan": "mysle"})
             wezel = dobierz_fokus(tekst, self.swiat)
-            await self.wyslij({"typ": "fokus", "wezel": wezel})
-            nazwa = next((w.nazwa for w in self.swiat.wezly if w.id == wezel), wezel)
-            await self._dziennik(f"Zapytanie → {nazwa}", "akcent")
+            if wezel is None:
+                # Nic nie pasuje do świata: bez zdarzenia `fokus`, HUD zostaje przy skanowaniu
+                await self._dziennik("Zapytanie ogólne", "akcent")
+            else:
+                await self.wyslij({"typ": "fokus", "wezel": wezel})
+                nazwa = next((w.nazwa for w in self.swiat.wezly if w.id == wezel), wezel)
+                await self._dziennik(f"Zapytanie → {nazwa}", "akcent")
 
             fragmenty: list[str] = []
             async with contextlib.aclosing(self._czytaj_mozg(tekst)) as strumien:
@@ -92,11 +97,15 @@ class Rozmowa:
                     await self.wyslij({"typ": "fragment", "tekst": kawalek})
 
             czas_s = round(self.zegar() - start, 1)
+            # Stan "mowie" ustawiamy PRZED wysłaniem odpowiedzi: przeglądarka może zacząć
+            # czytać i oddać mowienie_koniec, zanim dojdzie do nas kolejne await.
+            self.stan = "mowie"
             await self.wyslij(
                 {"typ": "odpowiedz", "tekst": "".join(fragmenty), "czas_s": czas_s}
             )
             await self._dziennik(f"Odpowiedź w {czas_s:.1f} s".replace(".", ","), "ok")
-            await self._ustaw_stan("mowie")
+            if self.stan == "mowie":  # mowienie_koniec mogło już wrócić do czuwania
+                await self.wyslij({"typ": "stan", "stan": "mowie"})
         except asyncio.CancelledError:
             self.stan = "czuwanie"
             raise

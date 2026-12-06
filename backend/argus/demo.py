@@ -16,7 +16,7 @@ def _wezly(rng: random.Random) -> tuple[Wezel, ...]:
               ("notat", "zapisk", "pomysl")),
         Wezel("cv", "CV", "życiorys · wersja PL", "kariera", ("cv", "zyciorys")),
         Wezel("kariera", "Kariera", f"{rng.randint(3, 8)} otwartych rozmów", "kariera",
-              ("kariera", "prac", "rekrut", "oferty")),
+              ("kariera", "praca", "pracy", "rekrut", "oferty")),
         Wezel("internet", "Internet", "wiedza spoza Twojego świata", "internet",
               ("internet", "wiadomosci", "szukaj")),
     )

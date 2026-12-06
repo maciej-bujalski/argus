@@ -1,16 +1,28 @@
 import threading
 import time
 
+import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from argus.demo import generuj_swiat_demo
 from argus.mozg import MozgAtrapa
 from argus.serwer import utworz_aplikacje
 
 
+class KlientLokalny(TestClient):
+    """TestClient łączy WebSocket z hostem "testserver", a serwer przyjmuje tylko lokalne."""
+
+    def websocket_connect(self, url, *args, **kwargs):
+        return super().websocket_connect(f"ws://localhost{url}" if url.startswith("/") else url, *args, **kwargs)
+
+
 def _klient(fabryka=None, frontend=None):
     swiat = generuj_swiat_demo()
-    return TestClient(utworz_aplikacje(fabryka or MozgAtrapa, swiat, frontend))
+    # Serwer przyjmuje tylko hosty lokalne, więc klient testowy też udaje localhost
+    return KlientLokalny(
+        utworz_aplikacje(fabryka or MozgAtrapa, swiat, frontend), base_url="http://localhost"
+    )
 
 
 def _odbierz_do_stanu(ws, stan):
@@ -172,3 +184,57 @@ def test_frontend_pod_korzeniem_nie_przykrywa_api(tmp_path):
 
 def test_bez_frontendu_korzen_nie_istnieje():
     assert _klient().get("/").status_code == 404
+
+
+def test_ws_obcy_origin_odrzucony():
+    with pytest.raises(WebSocketDisconnect) as blad:
+        with _klient().websocket_connect("/ws", headers={"Origin": "https://zla-strona.example"}):
+            pass
+
+    assert blad.value.code == 1008
+
+
+@pytest.mark.parametrize("origin", ["null", "http://localhost.zla-strona.example", "http://127.0.0.1.evil.test:5180"])
+def test_ws_podejrzany_origin_odrzucony(origin):
+    with pytest.raises(WebSocketDisconnect):
+        with _klient().websocket_connect("/ws", headers={"Origin": origin}):
+            pass
+
+
+@pytest.mark.parametrize(
+    "origin", ["http://localhost:5180", "http://127.0.0.1:8765", "http://[::1]:5180", "http://LOCALHOST"]
+)
+def test_ws_lokalny_origin_przyjety(origin):
+    with _klient().websocket_connect("/ws", headers={"Origin": origin}) as ws:
+        assert ws.receive_json() == {"typ": "stan", "stan": "czuwanie"}
+
+
+def test_ws_bez_origin_przyjety():
+    # Klienty spoza przeglądarki (skrypty, testy) nie wysyłają Origin
+    with _klient().websocket_connect("/ws") as ws:
+        assert ws.receive_json()["typ"] == "stan"
+
+
+def test_obcy_host_to_400():
+    # DNS rebinding: przeglądarka wysyła Host z obcą nazwą, choć łączy się z 127.0.0.1
+    klient = TestClient(utworz_aplikacje(MozgAtrapa, generuj_swiat_demo()), base_url="http://zla-strona.example")
+
+    assert klient.get("/api/zdrowie").status_code == 400
+    assert klient.get("/api/swiat").status_code == 400
+
+
+def test_lokalne_hosty_z_portem_przyjete():
+    for baza in ("http://localhost:5180", "http://127.0.0.1:8765"):
+        klient = TestClient(utworz_aplikacje(MozgAtrapa, generuj_swiat_demo()), base_url=baza)
+        assert klient.get("/api/zdrowie").status_code == 200
+
+
+def test_ws_ramka_binarna_to_blad_a_nie_zerwanie():
+    with _klient().websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.receive_json()
+        ws.send_bytes(b"\x00\x01")
+        assert ws.receive_json() == {"typ": "blad", "tekst": "Nieznane polecenie."}
+        ws.send_json({"typ": "coś"})
+        assert ws.receive_json()["typ"] == "blad"
+

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from argus import __main__ as glowny
 from argus.__main__ import parsuj_argumenty
 from argus.mozg import MozgAtrapa, MozgClaude
@@ -10,6 +12,8 @@ def test_domyslne_argumenty():
     assert a.mozg == "claude"
     assert a.model == "sonnet"
     assert a.port == 8765
+    assert a.embedder == "st"
+    assert a.katalog == Path.home() / ".argus"
 
 
 def test_wlasne_argumenty():
@@ -29,10 +33,14 @@ def _podmien_uvicorn(monkeypatch):
     return wywolania
 
 
-def test_main_slucha_tylko_lokalnie_i_szybko_sie_zamyka(monkeypatch):
+def _hash(tmp_path, *reszta):
+    return ["--mozg", "atrapa", "--embedder", "hash", "--katalog", str(tmp_path), *reszta]
+
+
+def test_main_slucha_tylko_lokalnie_i_szybko_sie_zamyka(monkeypatch, tmp_path):
     wywolania = _podmien_uvicorn(monkeypatch)
 
-    glowny.main(["--mozg", "atrapa", "--port", "9123"])
+    glowny.main(_hash(tmp_path, "--port", "9123"))
 
     (_, kw), = wywolania
     assert kw["host"] == "127.0.0.1"
@@ -40,12 +48,72 @@ def test_main_slucha_tylko_lokalnie_i_szybko_sie_zamyka(monkeypatch):
     assert kw["timeout_graceful_shutdown"] == 2
 
 
-def test_main_bez_dema_informuje(monkeypatch, capsys):
-    _podmien_uvicorn(monkeypatch)
+def test_demo_indeksuje_korpus_do_katalogu(monkeypatch, tmp_path, capsys):
+    wywolania = _podmien_uvicorn(monkeypatch)
 
-    glowny.main(["--no-demo", "--mozg", "atrapa"])
+    glowny.main(_hash(tmp_path))
 
-    assert "etap 2" in capsys.readouterr().out
+    assert (tmp_path / "indeks-demo.sqlite").exists()
+    out = capsys.readouterr().out
+    assert "Zindeksowano" in out
+    (app, _), = wywolania
+    from fastapi.testclient import TestClient
+
+    swiat = TestClient(app, base_url="http://localhost").get("/api/swiat").json()
+    assert swiat["wlasciciel"] == "Ada Nowak"
+    assert swiat["liczba_wezlow"] > 100
+
+
+def test_no_demo_bez_ustawien(monkeypatch, tmp_path, capsys):
+    wywolania = _podmien_uvicorn(monkeypatch)
+
+    glowny.main(_hash(tmp_path, "--no-demo"))
+
+    assert "ustawienia.toml" in capsys.readouterr().out
+    (app, _), = wywolania  # serwer mimo wszystko startuje
+    from fastapi.testclient import TestClient
+
+    swiat = TestClient(app, base_url="http://localhost").get("/api/swiat").json()
+    assert [w["id"] for w in swiat["wezly"]] == ["internet"]
+    assert swiat["wlasciciel"] == "Właściciel"
+
+
+def test_no_demo_z_folderem_i_wlascicielem(monkeypatch, tmp_path):
+    notatki = tmp_path / "moje"
+    notatki.mkdir()
+    (notatki / "a.md").write_text("# Plan\n\nKupić rower i naprawić dętkę.", encoding="utf-8")
+    (tmp_path / "ustawienia.toml").write_text(
+        f'wlasciciel = "Jan Kowalski"\n[[folder]]\nsciezka = "{notatki}"\nobszar = "wiedza"\n',
+        encoding="utf-8")
+    wywolania = _podmien_uvicorn(monkeypatch)
+
+    glowny.main(_hash(tmp_path, "--no-demo"))
+
+    assert (tmp_path / "indeks.sqlite").exists()
+    from fastapi.testclient import TestClient
+
+    swiat = TestClient(wywolania[0][0], base_url="http://localhost").get("/api/swiat").json()
+    assert swiat["wlasciciel"] == "Jan Kowalski"
+    assert swiat["liczba_wezlow"] >= 1
+
+
+def test_embedder_hash():
+    from argus.wiedza.embeddingi import EmbedderHash
+
+    assert isinstance(glowny.wybierz_embedder("hash", "m"), EmbedderHash)
+
+
+def test_embedder_st_bez_biblioteki_wraca_do_hash(monkeypatch, capsys):
+    from argus.wiedza import embeddingi
+    from argus.wiedza.embeddingi import EmbedderHash
+
+    def brak(self):
+        raise RuntimeError("Brak biblioteki sentence-transformers.")
+
+    monkeypatch.setattr(embeddingi.EmbedderST, "_zaladuj", brak)
+
+    assert isinstance(glowny.wybierz_embedder("st", "m"), EmbedderHash)
+    assert "hash" in capsys.readouterr().out
 
 
 def test_fabryka_mozgu_wedlug_argumentow():

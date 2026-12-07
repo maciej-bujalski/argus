@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { type ChildProcess, spawn } from 'node:child_process'
 import { expect, test } from '@playwright/test'
 import { STRONA } from './pomocnicze'
@@ -7,7 +9,7 @@ const PORT = 8767
 
 function uruchomBackend(): ChildProcess {
   // detached: własna grupa procesów, żeby zabić też dziecko uv (czyli właściwy python)
-  return spawn('uv', ['run', 'argus', '--mozg', 'atrapa', '--port', String(PORT)], {
+  return spawn('uv', ['run', 'argus', '--mozg', 'atrapa', '--embedder', 'hash', '--katalog', join(process.env.ARGUS_KATALOG_E2E ?? tmpdir(), 'offline'), '--port', String(PORT)], {
     cwd: '../backend',
     stdio: 'ignore',
     detached: true,

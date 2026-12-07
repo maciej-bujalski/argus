@@ -4,6 +4,8 @@ Stany: czuwanie -> mysle -> mowie -> czuwanie. Rozmowa nie zna sieci: każde zda
 (słownik JSON, klucz `typ`) oddaje funkcji `wyslij`. Protokół zdarzeń jest wspólny
 z frontendem, więc zmiana kształtu słowników wymaga zmiany także po stronie HUD-a.
 Zdarzenie `fokus` leci tylko wtedy, gdy pytanie pasuje do jakiegoś węzła świata.
+Gdy jest wyszukiwarka, przed fokusem leci `zrodla` (fragmenty znalezione w pamięci wiedzy),
+a mózg dostaje pytanie z doklejonym kontekstem (patrz `zbuduj_pytanie`).
 """
 
 import asyncio
@@ -15,14 +17,40 @@ from collections.abc import Awaitable, Callable
 from typing import Literal
 
 from argus.mozg import BladMozgu, Mozg
-from argus.swiat import Swiat, dobierz_fokus
+from argus.swiat import Swiat, dobierz_fokus, wezel_zrodla
+from argus.wiedza.szukaj import Trafienie, Wyszukiwarka
 
 logger = logging.getLogger(__name__)
 
-LIMIT_ZNAKOW = 2000
+LIMIT_ZNAKOW = 2000  # dotyczy tekstu użytkownika, nie doklejonego kontekstu
+LICZBA_ZRODEL = 5
+MAKS_ZNAKOW_FRAGMENTU = 1200
+DLUGOSC_CYTATU = 160
 Stan = Literal["czuwanie", "mysle", "mowie"]
 
 _KONIEC = object()
+
+
+def zbuduj_pytanie(tekst: str, trafienia: list[Trafienie]) -> str:
+    """Pytanie dla mózgu: blok ponumerowanych fragmentów ze świata, potem samo pytanie."""
+    if not trafienia:
+        return tekst
+    bloki = []
+    for nr, t in enumerate(trafienia, start=1):
+        opis = f"{t.wzgledna} — {t.naglowek}" if t.naglowek else t.wzgledna
+        bloki.append(f"[{nr}] {opis}\n{t.tekst[:MAKS_ZNAKOW_FRAGMENTU]}")
+    return "Fragmenty z mojego świata:\n" + "\n\n".join(bloki) + f"\n\nPytanie: {tekst}"
+
+
+def _zrodlo_do_json(nr: int, t: Trafienie) -> dict:
+    return {
+        "nr": nr,
+        "sciezka": t.wzgledna,
+        "obszar": t.obszar,
+        "naglowek": t.naglowek,
+        "cytat": t.tekst[:DLUGOSC_CYTATU],
+        "wynik": t.wynik,
+    }
 
 
 class _Blad:
@@ -39,11 +67,13 @@ class Rozmowa:
         swiat: Swiat,
         wyslij: Callable[[dict], Awaitable[None]],
         zegar: Callable[[], float] = time.monotonic,
+        wyszukiwarka: Wyszukiwarka | None = None,
     ):
         self.mozg = mozg
         self.swiat = swiat
         self.wyslij = wyslij
         self.zegar = zegar
+        self.wyszukiwarka = wyszukiwarka
         self.stan: Stan = "czuwanie"
 
     async def _dziennik(self, tekst: str, rodzaj: str = "info") -> None:
@@ -81,7 +111,12 @@ class Rozmowa:
         try:
             await self.wyslij({"typ": "pytanie", "tekst": tekst})
             await self.wyslij({"typ": "stan", "stan": "mysle"})
-            wezel = dobierz_fokus(tekst, self.swiat)
+            trafienia = await self._szukaj(tekst)
+            wezel = None
+            if trafienia:
+                wezel = wezel_zrodla(trafienia[0].wzgledna, self.swiat)
+            if wezel is None:
+                wezel = dobierz_fokus(tekst, self.swiat)
             if wezel is None:
                 # Nic nie pasuje do świata: bez zdarzenia `fokus`, HUD zostaje przy skanowaniu
                 await self._dziennik("Zapytanie ogólne", "akcent")
@@ -91,7 +126,7 @@ class Rozmowa:
                 await self._dziennik(f"Zapytanie → {nazwa}", "akcent")
 
             fragmenty: list[str] = []
-            async with contextlib.aclosing(self._czytaj_mozg(tekst)) as strumien:
+            async with contextlib.aclosing(self._czytaj_mozg(zbuduj_pytanie(tekst, trafienia))) as strumien:
                 async for kawalek in strumien:
                     fragmenty.append(kawalek)
                     await self.wyslij({"typ": "fragment", "tekst": kawalek})
@@ -114,6 +149,21 @@ class Rozmowa:
         except Exception:
             logger.exception("Nieoczekiwany błąd podczas odpowiedzi")
             await self._wroc_po_bledzie("Wystąpił nieoczekiwany błąd. Spróbuj ponownie.")
+
+    async def _szukaj(self, tekst: str) -> list[Trafienie]:
+        """Szuka w pamięci wiedzy i wysyła `zrodla`. Błąd wyszukiwania nie przerywa pytania."""
+        if self.wyszukiwarka is None:
+            return []
+        try:
+            trafienia = await asyncio.to_thread(self.wyszukiwarka.trafne, tekst, LICZBA_ZRODEL)
+        except Exception:
+            logger.exception("Wyszukiwanie w pamięci wiedzy nie powiodło się")
+            trafienia = []
+        await self.wyslij(
+            {"typ": "zrodla", "zrodla": [_zrodlo_do_json(i, t) for i, t in enumerate(trafienia, 1)]}
+        )
+        await self._dziennik(f"Źródła: {len(trafienia)}", "info")
+        return trafienia
 
     async def _wroc_po_bledzie(self, komunikat: str) -> None:
         # Stan wraca do czuwania nawet wtedy, gdy samo wysyłanie się nie uda

@@ -1,4 +1,12 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
+
+// Testy nie dotykają ~/.argus i nie potrzebują bibliotek ML: indeks demo ląduje w katalogu tymczasowym
+// (config ładuje się też w procesach roboczych, więc zmienna środowiskowa trzyma jeden katalog)
+process.env.ARGUS_KATALOG_E2E ??= mkdtempSync(join(tmpdir(), 'argus-e2e-'))
+export const KATALOG_E2E = process.env.ARGUS_KATALOG_E2E
 
 // Porty e2e są inne niż w `make dev` (8765 / 5180), żeby testy nie dotykały
 // serwerów, które mam włączone podczas pracy.
@@ -32,7 +40,7 @@ export default defineConfig({
       ],
   webServer: [
     {
-      command: `uv run argus --mozg atrapa --port ${BACKEND}`,
+      command: `uv run argus --mozg atrapa --embedder hash --katalog ${KATALOG_E2E} --port ${BACKEND}`,
       cwd: '../backend',
       url: `http://127.0.0.1:${BACKEND}/api/zdrowie`,
       reuseExistingServer: false,

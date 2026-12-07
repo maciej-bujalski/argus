@@ -11,13 +11,14 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from argus.mozg import Mozg
 from argus.rozmowa import Rozmowa
 from argus.swiat import Swiat
+from argus.wiedza.szukaj import Wyszukiwarka
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,7 @@ def utworz_aplikacje(
     fabryka_mozgu: Callable[[], Mozg],
     swiat: Swiat,
     frontend: Path | None = None,
+    wyszukiwarka: Wyszukiwarka | None = None,
 ) -> FastAPI:
     app = FastAPI(title="A.R.G.U.S")
     # Ochrona przed DNS rebindingiem: obca nazwa w nagłówku Host dostaje 400
@@ -56,6 +58,14 @@ def utworz_aplikacje(
     @app.get("/api/swiat")
     def dane_swiata():
         return swiat.do_json()
+
+    @app.get("/api/zrodlo")
+    def zrodlo(sciezka: str):
+        # Tylko wyszukanie po kluczu w indeksie: ścieżka z zapytania nigdy nie trafia na dysk
+        tekst = wyszukiwarka.indeks.tekst_pliku(sciezka) if wyszukiwarka else None
+        if tekst is None:
+            raise HTTPException(status_code=404, detail="Nie ma takiego źródła")
+        return {"sciezka": sciezka, "tekst": tekst}
 
     @app.websocket("/ws")
     async def kanal(ws: WebSocket):
@@ -74,7 +84,9 @@ def utworz_aplikacje(
                 pass
 
         # Każde połączenie ma własną rozmowę i własny mózg (osobna sesja modelu)
-        rozmowa = Rozmowa(fabryka_mozgu(), swiat, wyslij, zegar=time.monotonic)
+        rozmowa = Rozmowa(
+            fabryka_mozgu(), swiat, wyslij, zegar=time.monotonic, wyszukiwarka=wyszukiwarka
+        )
         zadania: set[asyncio.Task] = set()
 
         await wyslij({"typ": "stan", "stan": "czuwanie"})

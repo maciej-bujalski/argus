@@ -281,3 +281,14 @@ def test_atrapa_przerwij_zatrzymuje_strumien():
     assert next(gen) == "a "
     atrapa.przerwij()
     assert list(gen) == []
+
+
+def test_atrapa_z_blokiem_fragmentow_cytuje_zrodlo():
+    from argus.mozg import MozgAtrapa
+
+    m = MozgAtrapa(["Tak."], opoznienie_s=0)
+    z_kontekstem = "".join(m.strumien("Fragmenty z mojego świata:\n[1] a.md\ntekst\n\nPytanie: ?"))
+    bez = "".join(m.strumien("zwykłe pytanie"))
+
+    assert z_kontekstem == "Tak. [1]"
+    assert bez == "Tak."

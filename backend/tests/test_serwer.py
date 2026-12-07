@@ -238,3 +238,41 @@ def test_ws_ramka_binarna_to_blad_a_nie_zerwanie():
         ws.send_json({"typ": "coś"})
         assert ws.receive_json()["typ"] == "blad"
 
+
+
+def _klient_z_indeksem(tmp_path):
+    from argus.wiedza.embeddingi import EmbedderHash
+    from argus.wiedza.indeks import Indeks
+    from argus.wiedza.skaner import Plik
+    from argus.wiedza.szukaj import Wyszukiwarka
+
+    (tmp_path / "n.md").write_text("# Tytuł\n\nModel LightGBM ma MAPE 11,4%.", encoding="utf-8")
+    sekret = tmp_path.parent / "sekret.txt"
+    sekret.write_text("TAJNE", encoding="utf-8")
+    emb = EmbedderHash()
+    indeks = Indeks(":memory:")
+    indeks.zindeksuj([Plik(tmp_path / "n.md", "Notatki/n.md", "wiedza", 1, 1.0)], emb)
+    return KlientLokalny(
+        utworz_aplikacje(MozgAtrapa, generuj_swiat_demo(), None, Wyszukiwarka(indeks, emb)),
+        base_url="http://localhost")
+
+
+def test_zrodlo_zwraca_tekst(tmp_path):
+    r = _klient_z_indeksem(tmp_path).get("/api/zrodlo", params={"sciezka": "Notatki/n.md"})
+
+    assert r.status_code == 200
+    assert r.json()["sciezka"] == "Notatki/n.md"
+    assert "LightGBM" in r.json()["tekst"]
+
+
+def test_zrodlo_nieznane_404(tmp_path):
+    assert _klient_z_indeksem(tmp_path).get("/api/zrodlo", params={"sciezka": "Notatki/x.md"}).status_code == 404
+
+
+@pytest.mark.parametrize("sciezka", ["../../etc/passwd", "../sekret.txt", "/etc/passwd", "n.md"])
+def test_zrodlo_bez_path_traversal(tmp_path, sciezka):
+    assert _klient_z_indeksem(tmp_path).get("/api/zrodlo", params={"sciezka": sciezka}).status_code == 404
+
+
+def test_zrodlo_bez_indeksu_404():
+    assert _klient().get("/api/zrodlo", params={"sciezka": "a.md"}).status_code == 404

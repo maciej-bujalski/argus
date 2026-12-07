@@ -222,6 +222,8 @@ class MozgAtrapa:
         odpowiedz = self.odpowiedzi[self.numer % len(self.odpowiedzi)]
         self.numer += 1
         self._przerwano.clear()
+        if "Fragmenty z mojego świata:" in tekst:
+            odpowiedz += " [1]"  # jak model z kontekstem: odpowiedź powołuje się na źródło
         slowa = odpowiedz.split(" ")
         for i, slowo in enumerate(slowa):
             if self._przerwano.is_set():

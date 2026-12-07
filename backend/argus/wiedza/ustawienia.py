@@ -1,0 +1,64 @@
+"""Ustawienia pamięci wiedzy: które foldery skanować, co pomijać, jaki model."""
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+from argus.swiat import Obszar
+
+# Obszary dozwolone dla folderów (bez "internet" – to nie jest folder na dysku).
+OBSZARY_FOLDEROW: tuple[str, ...] = ("projekty", "wiedza", "kariera")
+
+MODEL_DOMYSLNY = "intfloat/multilingual-e5-small"
+
+# Zawsze doklejane do wykluczeń użytkownika: sekrety i katalogi techniczne.
+WYKLUCZENIA_DOMYSLNE: tuple[str, ...] = (
+    ".env",
+    ".env.*",
+    "*.key",
+    "*.pem",
+    "*.p12",
+    "id_rsa*",
+    "*secret*",
+    "*haslo*",
+    "*password*",
+    ".git",
+    "node_modules",
+    ".venv",
+    "__pycache__",
+    ".superpowers",
+    "dist",
+)
+
+
+@dataclass(frozen=True)
+class FolderSwiata:
+    sciezka: Path
+    obszar: Obszar
+
+
+@dataclass(frozen=True)
+class Ustawienia:
+    foldery: tuple[FolderSwiata, ...]
+    wykluczenia: tuple[str, ...]
+    model: str = MODEL_DOMYSLNY
+
+
+def wczytaj_ustawienia(plik: Path) -> Ustawienia:
+    """Czyta TOML z ustawieniami. Brak pliku oznacza pusty świat."""
+    if not plik.exists():
+        return Ustawienia(foldery=(), wykluczenia=())
+    with plik.open("rb") as f:
+        dane = tomllib.load(f)
+    foldery = []
+    for wpis in dane.get("folder", []):
+        obszar = wpis.get("obszar")
+        if obszar not in OBSZARY_FOLDEROW:
+            raise ValueError(
+                f"Nieznany obszar {obszar!r} w ustawieniach (dozwolone: {', '.join(OBSZARY_FOLDEROW)})"
+            )
+        foldery.append(FolderSwiata(Path(wpis["sciezka"]).expanduser(), obszar))
+    return Ustawienia(
+        foldery=tuple(foldery),
+        wykluczenia=tuple(dane.get("wykluczenia", [])),
+        model=dane.get("model", MODEL_DOMYSLNY),
+    )

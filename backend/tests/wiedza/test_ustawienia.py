@@ -1,0 +1,40 @@
+from pathlib import Path
+
+import pytest
+
+from argus.wiedza.ustawienia import WYKLUCZENIA_DOMYSLNE, wczytaj_ustawienia
+
+
+def test_brak_pliku_ustawien_daje_pusty_swiat(tmp_path):
+    u = wczytaj_ustawienia(tmp_path / "nie_ma.toml")
+    assert u.foldery == ()
+    assert u.wykluczenia == ()
+
+
+def test_wczytuje_foldery_i_rozwija_tylde(tmp_path):
+    plik = tmp_path / "ustawienia.toml"
+    plik.write_text(
+        'model = "inny/model"\n'
+        'wykluczenia = ["**/praca/**"]\n'
+        '[[folder]]\nsciezka = "~/Dokumenty/Notatki"\nobszar = "wiedza"\n'
+        '[[folder]]\nsciezka = "/tmp/kod"\nobszar = "projekty"\n',
+        encoding="utf-8",
+    )
+    u = wczytaj_ustawienia(plik)
+    assert u.model == "inny/model"
+    assert u.wykluczenia == ("**/praca/**",)
+    assert u.foldery[0].sciezka == Path.home() / "Dokumenty" / "Notatki"
+    assert u.foldery[0].obszar == "wiedza"
+    assert u.foldery[1].obszar == "projekty"
+
+
+def test_nieznany_obszar_to_blad(tmp_path):
+    plik = tmp_path / "ustawienia.toml"
+    plik.write_text('[[folder]]\nsciezka = "/tmp/x"\nobszar = "internet"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="internet"):
+        wczytaj_ustawienia(plik)
+
+
+def test_wykluczenia_domyslne_zawieraja_sekrety():
+    for wzorzec in (".env", "*.key", "*.pem", "id_rsa*", "node_modules", ".git"):
+        assert wzorzec in WYKLUCZENIA_DOMYSLNE

@@ -138,3 +138,15 @@ def test_zmiana_embeddera_reindeksuje(tmp_path):
 def test_pamiec_dozwolona():
     ind = Indeks(":memory:")
     assert ind.liczba_plikow() == 0
+
+
+def test_szukaj_fts_zwraca_id_i_wynik(tmp_path):
+    from argus.wiedza.embeddingi import EmbedderHash
+    sciezka = tmp_path / "a.md"
+    sciezka.write_text("# Tytul\nrowery miejskie", encoding="utf-8")
+    indeks = Indeks(":memory:")
+    indeks.zindeksuj([Plik(sciezka=sciezka, wzgledna="a.md", obszar="wiedza",
+                           rozmiar=1, mtime=0.0)], EmbedderHash())
+    wyniki = indeks.szukaj_fts('"rower"*', 10)
+    assert len(wyniki) == 1 and wyniki[0][1] > 0
+    assert indeks.szukaj_fts('"brak"', 10) == []

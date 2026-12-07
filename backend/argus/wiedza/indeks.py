@@ -181,6 +181,20 @@ class Indeks:
             raise KeyError(id)
         return dict(zip(("id", "wzgledna", "obszar", "nr", "naglowek", "tekst"), r))
 
+    def szukaj_fts(self, zapytanie: str, limit: int) -> list[tuple[int, float]]:
+        """Pełnotekstowo (BM25): lista (id fragmentu, wynik), najlepsze pierwsze.
+
+        Zapytanie musi być już bezpiecznym wyrażeniem FTS5 (patrz szukaj.zapytanie_fts).
+        bm25() w SQLite jest tym lepsze, im mniejsze, więc wynik to jego przeciwieństwo.
+        """
+        if not zapytanie:
+            return []
+        with self._blokada:
+            wiersze = self._polacz.execute(
+                "SELECT rowid, -bm25(fragmenty_fts) FROM fragmenty_fts WHERE fragmenty_fts MATCH ? "
+                "ORDER BY bm25(fragmenty_fts) LIMIT ?", (zapytanie, limit)).fetchall()
+        return [(int(i), float(w)) for i, w in wiersze]
+
     def _liczba(self, tabela: str) -> int:
         with self._blokada:
             return self._polacz.execute(f"SELECT COUNT(*) FROM {tabela}").fetchone()[0]

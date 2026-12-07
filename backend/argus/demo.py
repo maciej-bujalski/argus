@@ -1,7 +1,9 @@
 """Fikcyjny świat demo (Ada Nowak), deterministyczny dla danego ziarna."""
 import random
+from pathlib import Path
 
 from argus.swiat import Swiat, Wezel
+from argus.wiedza.ustawienia import FolderSwiata, Ustawienia
 
 
 def _wezly(rng: random.Random) -> tuple[Wezel, ...]:
@@ -44,4 +46,19 @@ def generuj_swiat_demo(ziarno: int = 7) -> Swiat:
         liczba_wezlow=liczba_wezlow,
         liczba_polaczen=int(liczba_wezlow * rng.uniform(2.0, 4.0)),
         aktywnosc_24h=_aktywnosc(rng),
+    )
+
+
+KORPUS_DEMO = Path(__file__).parent / "dane_demo" / "swiat"
+
+
+def ustawienia_demo() -> Ustawienia:
+    """Ustawienia wskazujące na wbudowany korpus dokumentów Ady (trzy foldery = trzy obszary)."""
+    return Ustawienia(
+        foldery=(
+            FolderSwiata(KORPUS_DEMO / "Projekty", "projekty"),
+            FolderSwiata(KORPUS_DEMO / "Notatki", "wiedza"),
+            FolderSwiata(KORPUS_DEMO / "Kariera", "kariera"),
+        ),
+        wykluczenia=(),
     )

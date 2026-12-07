@@ -1,0 +1,72 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [128 /aogonek /cacute /eogonek /lslash /nacute /sacute /zacute /zdotaccent /Aogonek /Cacute /Eogonek /Lslash /Nacute /Sacute /Zacute /Zdotaccent] >> >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 2132 >>
+stream
+BT /F1 11 Tf 14 TL 50 800 Td
+(Ada Nowak: certyfikaty i kursy \(zestawienie\)) Tj T*
+() Tj T*
+(Stan na lipiec 2025. Zestawienie przygotowane na potrzeby rozmów rekrutacyjnych.) Tj T*
+() Tj T*
+(1. Egzamin z podstaw in‡ynierii danych w chmurze) Tj T*
+(Data egzaminu: 11 kwietnia 2025. Wynik: 812 punktów na 1000, próg zaliczenia 700.) Tj T*
+(Zakres: magazyny danych, przetwarzanie wsadowe i strumieniowe, bezpiecze„stwo, koszty.) Tj T*
+(Najsƒabszy obszar wedƒug raportu z egzaminu: optymalizacja kosztów przechowywania.) Tj T*
+(Wa‡no… certyfikatu: 3 lata, do kwietnia 2028. Koszt egzaminu: 600 zƒ.) Tj T*
+() Tj T*
+(2. Kurs SQL zaawansowany \(online, 6 tygodni\)) Tj T*
+(Zako„czony 28 stycznia 2025. Ocena ko„cowa: 94 na 100 punktów.) Tj T*
+(Tematy: funkcje okna, rekurencyjne CTE, plany zapyta„, indeksy.) Tj T*
+(Projekt zaliczeniowy: analiza retencji kohort klientów sklepu.) Tj T*
+() Tj T*
+(3. Kurs dbt dla analityków \(online, 3 tygodnie\)) Tj T*
+(Zako„czony 20 wrze…nia 2024. Uko„czono 24 z 24 lekcji, test ko„cowy 88%.) Tj T*
+(Tematy: modele, testy, dokumentacja, makra, materializacje przyrostowe.) Tj T*
+() Tj T*
+(4. Szkolenie z Power BI: modelowanie danych \(stacjonarne, 2 dni\)) Tj T*
+(Wrocƒaw, 6 i 7 grudnia 2022. Organizator: o…rodek szkoleniowy w centrum miasta.) Tj T*
+(Tematy: model gwiazdy, relacje, miary DAX, optymalizacja od…wie‡ania.) Tj T*
+() Tj T*
+(5. Warsztaty z testowania hipotez i eksperymentów A/B \(1 dzie„\)) Tj T*
+(Wrocƒaw, 15 marca 2024. Prowadz€cy: dr Anna Lis z uczelni ekonomicznej.) Tj T*
+(Tematy: dobór liczebno…ci próby, wielokrotne porównania, interpretacja przedziaƒów) Tj T*
+(ufno…ci.) Tj T*
+() Tj T*
+(W trakcie nauki) Tj T*
+(Kurs z Apache Airflow: 8 z 12 moduƒów, planowane uko„czenie we wrze…niu 2025.) Tj T*
+(Kurs Spark \(podstawy\): rozpocz‚ty w lipcu 2025, uko„czone 2 z 10 moduƒów.) Tj T*
+() Tj T*
+(J‚zyk angielski) Tj T*
+(Certyfikat na poziomie C1, egzamin w czerwcu 2021. Wynik w cz‚…ci pisemnej 82%, w cz‚…ci) Tj T*
+(ustnej 79%.) Tj T*
+() Tj T*
+(Uwagi) Tj T*
+(Dokumenty potwierdzaj€ce uko„czenie kursów przechowuj‚ w wersji cyfrowej i udost‚pniam) Tj T*
+(na pro…b‚ rekrutera.) Tj T*
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000407 00000 n 
+0000000533 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+2717
+%%EOF

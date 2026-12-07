@@ -43,3 +43,7 @@ def test_e5_small_polskie_synonimy():
     q, trafny, nietrafny = e.zakoduj(["samochód"], "zapytanie")[0], *e.zakoduj(
         ["auto osobowe do jazdy po mieście", "zupa pomidorowa z makaronem"], "dokument")
     assert q @ trafny > q @ nietrafny
+
+
+def test_hash_pusta_lista():
+    assert EmbedderHash(32).zakoduj([], "dokument").shape == (0, 32)

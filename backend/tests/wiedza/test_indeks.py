@@ -7,6 +7,7 @@ from argus.wiedza.ekstrakcja import BladEkstrakcji
 from argus.wiedza.embeddingi import EmbedderHash
 from argus.wiedza.indeks import Indeks, StatystykaIndeksacji
 from argus.wiedza.skaner import Plik
+from argus.wiedza.szukaj import zapytanie_fts
 
 
 class Licznik(EmbedderHash):
@@ -114,7 +115,7 @@ def test_pusty_plik_zapisany_bez_fragmentow(tmp_path):
 def test_dane_wrazliwe_nie_trafiaja_do_bazy(tmp_path):
     ind = baza(tmp_path)
     s = ind.zindeksuj([plik(tmp_path, "a.md", "Mój PESEL to 44051401359, dzięki.")], EmbedderHash())
-    assert s.maski.get("pesel", 0) == 1 or sum(s.maski.values()) >= 1
+    assert s.maski == {"pesel": 1}
     for (tresc,) in ind._polacz.execute("SELECT tekst FROM fragmenty"):
         assert "44051401359" not in tresc
     assert ind._fts_liczba("44051401359") == 0
@@ -150,3 +151,56 @@ def test_szukaj_fts_zwraca_id_i_wynik(tmp_path):
     wyniki = indeks.szukaj_fts('"rower"*', 10)
     assert len(wyniki) == 1 and wyniki[0][1] > 0
     assert indeks.szukaj_fts('"brak"', 10) == []
+
+
+def test_przerwana_reindeksacja_zostawia_spojny_indeks(tmp_path):
+    ind = baza(tmp_path)
+    pliki = [plik(tmp_path, "a.md", "Tekst pierwszy."), plik(tmp_path, "b.md", "Tekst drugi.")]
+    ind.zindeksuj(pliki, EmbedderHash(64))
+
+    class Psuje(EmbedderHash):
+        n = 0
+
+        def zakoduj(self, teksty, rodzaj):
+            self.n += 1
+            if self.n > 1:  # pierwszy plik się zapisze, drugi przerwie przebieg
+                raise RuntimeError("przerwano")
+            return super().zakoduj(teksty, rodzaj)
+
+    with pytest.raises(RuntimeError):
+        ind.zindeksuj(pliki, Psuje(128))
+    s = ind.zindeksuj(pliki, EmbedderHash(64))
+    macierz, ids = ind.wektory()
+    assert macierz.shape == (len(ids), 64) and len(ids) == ind.liczba_fragmentow() >= 2
+    assert s.nowe == 2
+
+
+def test_bez_zmian_odswieza_metadane(tmp_path):
+    ind = baza(tmp_path)
+    emb = Licznik()
+    p = plik(tmp_path, "a.md", "Tekst.")
+    ind.zindeksuj([p], emb)
+    nowy = Plik(p.sciezka, p.wzgledna, "kariera", p.rozmiar, p.mtime + 100)
+    s = ind.zindeksuj([nowy], emb)
+    assert s.bez_zmian == 1
+    assert ind.pliki_wg_obszaru() == {"kariera": ["folder/a.md"]}
+    assert ind.mtime_plikow() == [p.mtime + 100]
+
+
+def test_polskie_l_w_fts(tmp_path):
+    ind = baza(tmp_path)
+    ind.zindeksuj([plik(tmp_path, "a.md", "Stalowy łańcuch rowerowy. ŁÓDŹ.")], EmbedderHash())
+    (id_, _), = ind.szukaj_fts(zapytanie_fts("lancuch"), 5)
+    assert "łańcuch" in ind.fragment(id_)["tekst"]
+    assert ind.szukaj_fts(zapytanie_fts("lodz"), 5)
+
+
+def test_cache_wektorow_niewazny_po_zmianie_i_tylko_do_odczytu(tmp_path):
+    ind = baza(tmp_path)
+    emb = EmbedderHash()
+    ind.zindeksuj([plik(tmp_path, "a.md", "Pierwszy.")], emb)
+    przed, ids_przed = ind.wektory()
+    assert not przed.flags.writeable
+    ind.zindeksuj([plik(tmp_path, "a.md", "Pierwszy."), plik(tmp_path, "b.md", "Drugi.")], emb)
+    po, ids_po = ind.wektory()
+    assert po.shape[0] == przed.shape[0] + 1 and len(ids_po) == len(ids_przed) + 1

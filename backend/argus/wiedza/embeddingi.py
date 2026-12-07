@@ -68,6 +68,8 @@ class EmbedderST:
 
     def zakoduj(self, teksty: list[str], rodzaj: Rodzaj) -> np.ndarray:
         model = self._zaladuj()
+        if not teksty:
+            return np.zeros((0, self.wymiar), dtype=np.float32)
         if "e5" in self._nazwa_modelu.lower():
             prefiks = "query: " if rodzaj == "zapytanie" else "passage: "
             teksty = [prefiks + t for t in teksty]

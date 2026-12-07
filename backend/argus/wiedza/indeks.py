@@ -17,6 +17,14 @@ from argus.wiedza.skaner import Plik
 PARTIA = 64
 _KOD = {".py", ".sql", ".ts", ".tsx", ".js", ".toml", ".yaml", ".yml", ".json"}
 
+_L = str.maketrans("łŁ", "lL")
+
+
+def _bez_l(tekst: str) -> str:
+    """FTS5 (unicode61) nie sprowadza ł do l, a zapytania są pisane bez ogonków; indeksujemy wersję bez ł."""
+    return tekst.translate(_L)
+
+
 _SCHEMAT = """
 CREATE TABLE IF NOT EXISTS pliki(
     id INTEGER PRIMARY KEY, wzgledna TEXT UNIQUE NOT NULL, obszar TEXT NOT NULL,
@@ -74,11 +82,13 @@ class Indeks:
             (plik_id,))
         self._polacz.execute("DELETE FROM fragmenty WHERE plik_id=?", (plik_id,))
 
-    def _wyczysc_wszystko(self) -> None:
+    def _wyczysc_i_ustaw_meta(self, embedder: Embedder, rozmiar: int) -> None:
+        """Czyści indeks i zapisuje nową konfigurację w jednej transakcji (spójny stan po przerwaniu)."""
         with self._polacz:
             self._polacz.execute("DELETE FROM fragmenty_fts")
             self._polacz.execute("DELETE FROM fragmenty")
             self._polacz.execute("DELETE FROM pliki")
+            self._ustaw_meta(embedder=embedder.nazwa, wymiar=embedder.wymiar, rozmiar_fragmentu=rozmiar)
 
     def _zakoduj(self, embedder: Embedder, teksty: list[str]) -> np.ndarray:
         czesci = [embedder.zakoduj(teksty[i:i + PARTIA], "dokument")
@@ -97,7 +107,7 @@ class Indeks:
         stat = StatystykaIndeksacji()
         konfiguracja = (embedder.nazwa, str(embedder.wymiar), str(rozmiar))
         if konfiguracja != (self._meta("embedder"), self._meta("wymiar"), self._meta("rozmiar_fragmentu")):
-            self._wyczysc_wszystko()
+            self._wyczysc_i_ustaw_meta(embedder, rozmiar)
             self._cache = None
         istniejace = {w: (i, s) for i, w, s in self._polacz.execute(
             "SELECT id, wzgledna, sha256 FROM pliki")}
@@ -112,6 +122,12 @@ class Indeks:
             sha = hashlib.sha256(dane).hexdigest()
             stary = istniejace.get(plik.wzgledna)
             if stary and stary[1] == sha:
+                with self._polacz:  # sha decyduje, ale metadane trzymamy aktualne
+                    self._polacz.execute(
+                        "UPDATE pliki SET obszar=?, rozmiar=?, mtime=? WHERE id=? "
+                        "AND (obszar IS NOT ? OR rozmiar IS NOT ? OR mtime IS NOT ?)",
+                        (plik.obszar, plik.rozmiar, plik.mtime, stary[0],
+                         plik.obszar, plik.rozmiar, plik.mtime))
                 stat.bez_zmian += 1
                 continue
             try:
@@ -140,10 +156,12 @@ class Indeks:
                         (plik_id, f.nr, f.naglowek, f.tekst, w.astype(np.float32).tobytes())).lastrowid
                     self._polacz.execute(
                         "INSERT INTO fragmenty_fts(rowid, tekst, naglowek) VALUES(?,?,?)",
-                        (fid, f.tekst, f.naglowek))
+                        (fid, _bez_l(f.tekst), _bez_l(f.naglowek)))
             self._cache = None
-            stat.zmienione += bool(stary)
-            stat.nowe += not stary
+            if stary:
+                stat.zmienione += 1
+            else:
+                stat.nowe += 1
             stat.fragmenty += len(frag)
             for k, v in maski.items():
                 stat.maski[k] = stat.maski.get(k, 0) + v
@@ -155,8 +173,6 @@ class Indeks:
                     self._polacz.execute("DELETE FROM pliki WHERE id=?", (plik_id,))
                 stat.usuniete += 1
                 self._cache = None
-        with self._polacz:
-            self._ustaw_meta(embedder=embedder.nazwa, wymiar=embedder.wymiar, rozmiar_fragmentu=rozmiar)
         return stat
 
     # --- odczyt ---
@@ -169,6 +185,7 @@ class Indeks:
                     macierz = np.stack([np.frombuffer(w, dtype=np.float32) for _, w in wiersze])
                 else:
                     macierz = np.zeros((0, wymiar), dtype=np.float32)
+                macierz.flags.writeable = False
                 self._cache = (macierz, [i for i, _ in wiersze])
             return self._cache
 

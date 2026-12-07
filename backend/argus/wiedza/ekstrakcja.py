@@ -32,9 +32,15 @@ def _zrodlo(komorka: dict) -> str:
 
 def _czytaj_ipynb(sciezka: Path) -> str:
     nb = json.loads(sciezka.read_text(encoding="utf-8"))
-    return "\n\n".join(
-        _zrodlo(k) for k in nb.get("cells", []) if k.get("cell_type") in ("markdown", "code")
-    )
+    czesci = []
+    for k in nb.get("cells", []):
+        if k.get("cell_type") == "markdown":
+            czesci.append(_zrodlo(k))
+        elif k.get("cell_type") == "code":
+            kod = _zrodlo(k)
+            # ogrodzenie chroni komentarze `#` przed wzięciem za nagłówki
+            czesci.append(kod if kod.lstrip().startswith(("```", "~~~")) else f"```python\n{kod}\n```")
+    return "\n\n".join(czesci)
 
 
 def _czytaj_tekst(sciezka: Path) -> str:

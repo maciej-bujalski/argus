@@ -113,3 +113,23 @@ def test_tresc_zachowana():
 def test_bledne_parametry(rozmiar, zakladka):
     with pytest.raises(ValueError):
         podziel("tekst", rozmiar=rozmiar, zakladka=zakladka)
+
+
+def test_komentarz_w_bloku_kodu_nie_jest_naglowkiem():
+    tekst = "# Skrypt\n\nOpis.\n\n```python\n# komentarz\nprint(1)\n```\n\n~~~\n# inny\n~~~\n\nKoniec."
+    wynik = podziel(tekst)
+    assert [f.naglowek for f in wynik] == ["Skrypt"]
+    assert "# komentarz" in wynik[0].tekst and "# inny" in wynik[0].tekst
+
+
+def test_naglowki_wylaczone():
+    tekst = "# komentarz\nx = 1\n\n## drugi\ny = 2"
+    wynik = podziel(tekst, naglowki=False)
+    assert all(f.naglowek == "" for f in wynik)
+    assert "# komentarz" in wynik[0].tekst and "## drugi" in " ".join(f.tekst for f in wynik)
+
+
+def test_pierwszy_fragment_zaczyna_sie_od_naglowka_przy_akapicie_tuz_pod():
+    wynik = podziel("# Tytul\nTekst zaraz pod naglowkiem.\n\nDruga czesc.")
+    assert wynik[0].tekst.startswith("# Tytul")
+    assert wynik[0].naglowek == "Tytul"

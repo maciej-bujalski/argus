@@ -93,3 +93,13 @@ def test_ipynb(tmp_path):
     assert "# Analiza\nopis" in tekst
     assert "print(1)" in tekst
     assert "pomijam" not in tekst
+
+
+def test_ipynb_kod_w_ogrodzeniu(tmp_path):
+    nb = {"cells": [
+        {"cell_type": "code", "source": ["# komentarz\n", "x = 1"]},
+        {"cell_type": "code", "source": "```python\n# juz\n```"},
+    ]}
+    p = tmp_path / "k.ipynb"
+    p.write_text(json.dumps(nb), encoding="utf-8")
+    assert wyciagnij_tekst(p) == "```python\n# komentarz\nx = 1\n```\n\n```python\n# juz\n```"

@@ -14,7 +14,7 @@ class Fragment:
     naglowek: str
 
 
-def _sekcje(tekst: str) -> list[tuple[str, list[str]]]:
+def _sekcje(tekst: str, naglowki: bool = True) -> list[tuple[str, list[str]]]:
     """Dzieli tekst na sekcje: (ścieżka nagłówków, lista akapitów; pierwszy to nagłówek)."""
     wynik: list[tuple[str, list[str]]] = []
     sciezka: list[tuple[int, str]] = []
@@ -26,8 +26,11 @@ def _sekcje(tekst: str) -> list[tuple[str, list[str]]]:
         if akapity:
             wynik.append((biezaca, akapity))
 
+    w_kodzie = False
     for linia in tekst.splitlines():
-        m = _NAGLOWEK.match(linia)
+        if linia.lstrip().startswith(("```", "~~~")):
+            w_kodzie = not w_kodzie
+        m = _NAGLOWEK.match(linia) if naglowki and not w_kodzie else None
         if m:
             zamknij()
             poziom = len(m.group(1))
@@ -121,12 +124,14 @@ def _sklej_sekcje(akapity: list[str], rozmiar: int, zakladka: int) -> list[str]:
     return teksty
 
 
-def podziel(tekst: str, rozmiar: int = 800, zakladka: int = 100) -> list[Fragment]:
+def podziel(
+    tekst: str, rozmiar: int = 800, zakladka: int = 100, naglowki: bool = True
+) -> list[Fragment]:
     """Dzieli tekst na fragmenty <= rozmiar (+ zakładka z poprzedniego fragmentu)."""
     if rozmiar <= 0 or rozmiar <= zakladka:
         raise ValueError("rozmiar musi byc dodatni i wiekszy niz zakladka")
     wynik: list[Fragment] = []
-    for naglowek, akapity in _sekcje(tekst.replace("\r\n", "\n")):
+    for naglowek, akapity in _sekcje(tekst.replace("\r\n", "\n"), naglowki):
         for t in _sklej_sekcje(akapity, rozmiar, zakladka):
             wynik.append(Fragment(nr=len(wynik), tekst=t, naglowek=naglowek))
     return wynik

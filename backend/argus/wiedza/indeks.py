@@ -26,15 +26,23 @@ def _bez_l(tekst: str) -> str:
 
 
 MAKS_ZAKLADKA = 200  # zakładka w indeksie to zwykle 100 znaków; zostawiamy zapas
-MIN_ZAKLADKA = 10    # krótszego wspólnego kawałka nie uznajemy za zakładkę
+MIN_ZAKLADKA = 4     # krótszego wspólnego kawałka nie uznajemy za zakładkę
 
 
 def _sklej(poprzedni: str, nastepny: str) -> str:
-    """Dokleja następny fragment, pomijając jego początek, który powtarza koniec poprzedniego."""
+    """Dokleja następny fragment jako nowy akapit (separator "\\n\\n").
+
+    Fragment zaczyna się od zakładki (końcówka poprzedniego) i spacji; zakładkę wycinamy.
+    Rozpoznajemy ją tylko, gdy jest końcówką poprzedniego fragmentu i kończy się granicą słowa
+    w następnym, co przy MIN_ZAKLADKA znaków prawie wyklucza przypadkowe dopasowania. Krótsza
+    zakładka zostaje w tekście (kilka powtórzonych znaków lepsze niż ucięte słowo).
+    Oryginalnego separatora nie znamy, więc zawsze stawiamy przerwę akapitu.
+    """
     for dl in range(min(MAKS_ZAKLADKA, len(poprzedni), len(nastepny)), MIN_ZAKLADKA - 1, -1):
-        if poprzedni.endswith(nastepny[:dl]):
-            return poprzedni + nastepny[dl:]
-    return f"{poprzedni}\n\n{nastepny}"
+        if (dl == len(nastepny) or nastepny[dl].isspace()) and poprzedni.endswith(nastepny[:dl]):
+            nastepny = nastepny[dl:].lstrip()
+            break
+    return f"{poprzedni}\n\n{nastepny}" if nastepny else poprzedni
 
 
 _SCHEMAT = """

@@ -3,6 +3,7 @@
 
 import argparse
 import time
+import tomllib
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -66,7 +67,7 @@ def wybierz_embedder(nazwa: str, model: str) -> Embedder:
         embedder = EmbedderST(model)
         embedder.wymiar  # wymusza załadowanie modelu
         return embedder
-    except (ImportError, RuntimeError) as blad:
+    except Exception as blad:  # noqa: BLE001 - także OSError, błędy sieci i uszkodzony cache modelu
         print(f"Ostrzeżenie: nie mogę załadować modelu ({blad}). Używam prostszych embeddingów (hash).")
         return EmbedderHash()
 
@@ -96,7 +97,12 @@ def przygotuj_swiat(args: argparse.Namespace) -> tuple[Swiat, Wyszukiwarka | Non
         ustawienia = replace(ustawienia_demo(), wlasciciel=WLASCICIEL_DEMO)
         plik_indeksu = args.katalog / "indeks-demo.sqlite"
     else:
-        ustawienia = wczytaj_ustawienia(args.katalog / "ustawienia.toml")
+        plik = args.katalog / "ustawienia.toml"
+        try:
+            ustawienia = wczytaj_ustawienia(plik)
+        except (ValueError, tomllib.TOMLDecodeError, OSError) as blad:
+            print(f"Błąd w pliku ustawień {plik}: {blad}")
+            raise SystemExit(2) from None
         plik_indeksu = args.katalog / "indeks.sqlite"
         if not ustawienia.foldery:
             print(
@@ -108,7 +114,10 @@ def przygotuj_swiat(args: argparse.Namespace) -> tuple[Swiat, Wyszukiwarka | Non
         return zindeksuj_swiat(ustawienia, plik_indeksu, embedder)
     except Exception as blad:  # noqa: BLE001 - bez indeksu nadal da się porozmawiać
         print(f"Ostrzeżenie: indeksowanie nie powiodło się ({blad}). Uruchamiam świat bez pamięci wiedzy.")
-        return generuj_swiat_demo(), None
+        if args.demo:
+            return generuj_swiat_demo(), None
+        # Własny świat nie może udawać fikcyjnej Ady: pusty świat z nazwą właściciela
+        return swiat_z_indeksu(Indeks(":memory:"), ustawienia.wlasciciel), None
 
 
 def main(argv: list[str] | None = None) -> None:

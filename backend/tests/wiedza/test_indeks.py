@@ -223,3 +223,28 @@ def test_tekst_pliku_skleja_fragmenty_bez_zakladki(tmp_path):
         assert tekst.count(f"Akapit numer {i}:") == 1
     assert ind.tekst_pliku("../../etc/passwd") is None
     assert ind.tekst_pliku("nie_ma.md") is None
+
+
+def test_tekst_pliku_zachowuje_akapity_bez_powtorzen(tmp_path):
+    from argus.wiedza.embeddingi import EmbedderHash
+    from argus.wiedza.indeks import Indeks
+    from argus.wiedza.skaner import Plik
+
+    akapity = [f"Akapit {i}. " + "inne słowa tu {} ".format(i) * 12 for i in range(10)]
+    sciezka = tmp_path / "d.md"
+    sciezka.write_text("\n\n".join(akapity), encoding="utf-8")
+    ind = Indeks(":memory:")
+    ind.zindeksuj([Plik(sciezka, "d.md", "wiedza", 1, 1.0)], EmbedderHash(), rozmiar=300, zakladka=40)
+
+    tekst = ind.tekst_pliku("d.md")
+
+    assert ind.liczba_fragmentow() > 2
+    assert tekst.split("\n\n") == [a.strip() for a in akapity]
+
+
+def test_sklej_krotka_zakladka_i_brak_zakladki():
+    from argus.wiedza.indeks import _sklej
+
+    assert _sklej("Pierwszy akapit kończy się tak.", "tak. Drugi akapit.") == \
+        "Pierwszy akapit kończy się tak.\n\nDrugi akapit."
+    assert _sklej("Koniec A.", "Zupełnie nowa sekcja.") == "Koniec A.\n\nZupełnie nowa sekcja."

@@ -1,4 +1,7 @@
+import sqlite3
 from pathlib import Path
+
+import pytest
 
 from argus import __main__ as glowny
 from argus.__main__ import parsuj_argumenty
@@ -125,3 +128,56 @@ def test_fabryka_mozgu_wedlug_argumentow():
     assert isinstance(claude, MozgClaude)
     assert claude.model == "opus"
     assert claude.wlasciciel == "Ada Nowak"
+
+
+def test_embedder_st_inny_blad_ladowania_tez_wraca_do_hash(monkeypatch, capsys):
+    from argus.wiedza import embeddingi
+    from argus.wiedza.embeddingi import EmbedderHash
+
+    def zepsuty(self):
+        raise OSError("brak sieci, uszkodzony cache")
+
+    monkeypatch.setattr(embeddingi.EmbedderST, "_zaladuj", zepsuty)
+
+    assert isinstance(glowny.wybierz_embedder("st", "m"), EmbedderHash)
+    assert "brak sieci" in capsys.readouterr().out
+
+
+def test_no_demo_awaria_indeksowania_daje_pusty_swiat_wlasciciela(monkeypatch, tmp_path, capsys):
+    notatki = tmp_path / "n"
+    notatki.mkdir()
+    (tmp_path / "ustawienia.toml").write_text(
+        f'wlasciciel = "Jan Kowalski"\n[[folder]]\nsciezka = "{notatki}"\nobszar = "wiedza"\n',
+        encoding="utf-8")
+
+    def pada(*a, **k):
+        raise sqlite3.OperationalError("baza uszkodzona")
+
+    monkeypatch.setattr(glowny, "zindeksuj_swiat", pada)
+    swiat, wyszukiwarka = glowny.przygotuj_swiat(parsuj_argumenty(_hash(tmp_path, "--no-demo")))
+
+    assert wyszukiwarka is None
+    assert swiat.wlasciciel == "Jan Kowalski"
+    assert [w.id for w in swiat.wezly] == ["internet"]
+    assert swiat.liczba_wezlow == 0 and swiat.aktywnosc_24h == (0,) * 24
+    assert "baza uszkodzona" in capsys.readouterr().out
+
+
+def test_demo_awaria_indeksowania_wraca_do_swiata_demo(monkeypatch, tmp_path):
+    monkeypatch.setattr(glowny, "zindeksuj_swiat", lambda *a, **k: 1 / 0)
+    swiat, wyszukiwarka = glowny.przygotuj_swiat(parsuj_argumenty(_hash(tmp_path)))
+
+    assert wyszukiwarka is None and swiat.wlasciciel == "Ada Nowak" and len(swiat.wezly) == 7
+
+
+@pytest.mark.parametrize("tresc", ['to nie jest toml [[[', '[[folder]]\nobszar = "wiedza"\n',
+                                   '[[folder]]\nsciezka = "x"\nobszar = "kosmos"\n'])
+def test_zepsute_ustawienia_czysty_blad(monkeypatch, tmp_path, capsys, tresc):
+    (tmp_path / "ustawienia.toml").write_text(tresc, encoding="utf-8")
+    _podmien_uvicorn(monkeypatch)
+
+    with pytest.raises(SystemExit) as e:
+        glowny.main(_hash(tmp_path, "--no-demo"))
+
+    assert e.value.code == 2
+    assert "ustawienia.toml" in capsys.readouterr().out

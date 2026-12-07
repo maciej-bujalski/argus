@@ -25,6 +25,7 @@ class Wezel:
     opis: str
     obszar: Obszar
     slowa: tuple[str, ...] = ()
+    prefiks: str = ""  # początek ścieżek plików węzła (szczegół backendu, nie idzie do HUD-a)
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,12 @@ def _normalizuj(tekst: str) -> str:
 def _wystepuje(fraza: str, tekst: str) -> bool:
     """Fraza zaczyna się na początku słowa w tekście (prefiks słowa)."""
     return re.search(r"(?<!\w)" + re.escape(fraza), tekst) is not None
+
+
+def wezel_zrodla(wzgledna: str, swiat: Swiat) -> str | None:
+    """Id pierwszego węzła, którego niepusty prefiks ścieżki pasuje do pliku (źródła)."""
+    return next(
+        (w.id for w in swiat.wezly if w.prefiks and wzgledna.startswith(w.prefiks)), None)
 
 
 def dobierz_fokus(tekst: str, swiat: Swiat) -> str | None:

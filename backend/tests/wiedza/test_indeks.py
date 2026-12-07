@@ -204,3 +204,22 @@ def test_cache_wektorow_niewazny_po_zmianie_i_tylko_do_odczytu(tmp_path):
     ind.zindeksuj([plik(tmp_path, "a.md", "Pierwszy."), plik(tmp_path, "b.md", "Drugi.")], emb)
     po, ids_po = ind.wektory()
     assert po.shape[0] == przed.shape[0] + 1 and len(ids_po) == len(ids_przed) + 1
+
+
+def test_tekst_pliku_skleja_fragmenty_bez_zakladki(tmp_path):
+    from argus.wiedza.embeddingi import EmbedderHash
+    from argus.wiedza.indeks import Indeks
+    from argus.wiedza.skaner import Plik
+
+    akapity = [f"Akapit numer {i}: " + "słowo " * 40 for i in range(12)]
+    sciezka = tmp_path / "d.md"
+    sciezka.write_text("\n\n".join(akapity), encoding="utf-8")
+    ind = Indeks(":memory:")
+    ind.zindeksuj([Plik(sciezka, "d.md", "wiedza", 1, 1.0)], EmbedderHash(), rozmiar=400, zakladka=80)
+
+    assert ind.liczba_fragmentow() > 2
+    tekst = ind.tekst_pliku("d.md")
+    for i in range(12):
+        assert tekst.count(f"Akapit numer {i}:") == 1
+    assert ind.tekst_pliku("../../etc/passwd") is None
+    assert ind.tekst_pliku("nie_ma.md") is None

@@ -55,3 +55,11 @@ def test_wykluczenia_musza_byc_lista_napisow(tmp_path):
     plik.write_text("wykluczenia = [1, 2]\n", encoding="utf-8")
     with pytest.raises(ValueError, match="wykluczenia"):
         wczytaj_ustawienia(plik)
+
+
+def test_wlasciciel_z_ustawien(tmp_path):
+    plik = tmp_path / "u.toml"
+    plik.write_text('wlasciciel = "Jan Kowalski"\n', encoding="utf-8")
+
+    assert wczytaj_ustawienia(plik).wlasciciel == "Jan Kowalski"
+    assert wczytaj_ustawienia(tmp_path / "brak.toml").wlasciciel == "Właściciel"

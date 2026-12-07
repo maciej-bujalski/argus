@@ -25,6 +25,18 @@ def _bez_l(tekst: str) -> str:
     return tekst.translate(_L)
 
 
+MAKS_ZAKLADKA = 200  # zakładka w indeksie to zwykle 100 znaków; zostawiamy zapas
+MIN_ZAKLADKA = 10    # krótszego wspólnego kawałka nie uznajemy za zakładkę
+
+
+def _sklej(poprzedni: str, nastepny: str) -> str:
+    """Dokleja następny fragment, pomijając jego początek, który powtarza koniec poprzedniego."""
+    for dl in range(min(MAKS_ZAKLADKA, len(poprzedni), len(nastepny)), MIN_ZAKLADKA - 1, -1):
+        if poprzedni.endswith(nastepny[:dl]):
+            return poprzedni + nastepny[dl:]
+    return f"{poprzedni}\n\n{nastepny}"
+
+
 _SCHEMAT = """
 CREATE TABLE IF NOT EXISTS pliki(
     id INTEGER PRIMARY KEY, wzgledna TEXT UNIQUE NOT NULL, obszar TEXT NOT NULL,
@@ -229,6 +241,32 @@ class Indeks:
         wynik: dict[str, list[str]] = {}
         for obszar, wzgledna in wiersze:
             wynik.setdefault(obszar, []).append(wzgledna)
+        return wynik
+
+    def pliki_statystyki(self) -> list[tuple[str, str, int, float]]:
+        """(wzgledna, obszar, liczba fragmentów, mtime) dla każdego pliku, po ścieżce."""
+        with self._blokada:
+            return self._polacz.execute(
+                "SELECT p.wzgledna, p.obszar, COUNT(f.id), p.mtime FROM pliki p "
+                "LEFT JOIN fragmenty f ON f.plik_id=p.id GROUP BY p.id ORDER BY p.wzgledna").fetchall()
+
+    def tekst_pliku(self, wzgledna: str) -> str | None:
+        """Tekst pliku z indeksu (już zamaskowany), albo None, gdy pliku nie ma w indeksie.
+
+        Szuka wyłącznie po dokładnym kluczu `wzgledna` w bazie i nie dotyka dysku.
+        Kolejne fragmenty nachodzą na siebie (zakładka), więc wspólny kawałek wycinamy.
+        """
+        with self._blokada:
+            wiersze = self._polacz.execute(
+                "SELECT f.tekst FROM fragmenty f JOIN pliki p ON p.id=f.plik_id "
+                "WHERE p.wzgledna=? ORDER BY f.nr", (wzgledna,)).fetchall()
+            istnieje = wiersze or self._polacz.execute(
+                "SELECT 1 FROM pliki WHERE wzgledna=?", (wzgledna,)).fetchone()
+        if not istnieje:
+            return None
+        wynik = ""
+        for (tekst,) in wiersze:
+            wynik = _sklej(wynik, tekst) if wynik else tekst
         return wynik
 
     def mtime_plikow(self) -> list[float]:

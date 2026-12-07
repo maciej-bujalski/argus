@@ -50,6 +50,10 @@ class Wyszukiwarka:
         self._indeks = indeks
         self._embedder = embedder
 
+    @property
+    def indeks(self) -> Indeks:
+        return self._indeks
+
     def _bm25(self, pytanie: str, limit: int) -> list[tuple[int, float]]:
         return self._indeks.szukaj_fts(zapytanie_fts(pytanie), limit)
 

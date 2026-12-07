@@ -9,6 +9,7 @@ from argus.swiat import Obszar
 OBSZARY_FOLDEROW: tuple[str, ...] = ("projekty", "wiedza", "kariera")
 
 MODEL_DOMYSLNY = "intfloat/multilingual-e5-small"
+WLASCICIEL_DOMYSLNY = "Właściciel"
 
 # Zawsze doklejane do wykluczeń użytkownika: sekrety i katalogi techniczne.
 WYKLUCZENIA_DOMYSLNE: tuple[str, ...] = (
@@ -44,6 +45,7 @@ class Ustawienia:
     foldery: tuple[FolderSwiata, ...]
     wykluczenia: tuple[str, ...]
     model: str = MODEL_DOMYSLNY
+    wlasciciel: str = WLASCICIEL_DOMYSLNY
 
 
 def wczytaj_ustawienia(plik: Path) -> Ustawienia:
@@ -65,7 +67,11 @@ def wczytaj_ustawienia(plik: Path) -> Ustawienia:
     wykluczenia = dane.get("wykluczenia", [])
     if not isinstance(wykluczenia, list) or not all(isinstance(w, str) for w in wykluczenia):
         raise ValueError("Pole 'wykluczenia' musi być listą tekstów")
+    wlasciciel = dane.get("wlasciciel", WLASCICIEL_DOMYSLNY)
+    if not isinstance(wlasciciel, str) or not wlasciciel.strip():
+        raise ValueError("Pole 'wlasciciel' musi być niepustym tekstem")
     return Ustawienia(
+        wlasciciel=wlasciciel.strip(),
         foldery=tuple(foldery),
         wykluczenia=tuple(wykluczenia),
         model=dane.get("model", MODEL_DOMYSLNY),

@@ -1,0 +1,141 @@
+"""Świat budowany z indeksu: węzły to foldery i pliki, liczby pochodzą z prawdziwych danych."""
+import re
+import time
+from collections import defaultdict
+from dataclasses import dataclass
+
+import numpy as np
+
+from argus.swiat import Obszar, Swiat, Wezel
+from argus.wiedza.indeks import Indeks
+
+MAKS_WEZLOW = 6
+PROG_POLACZENIA = 0.85
+MAKS_SASIADOW = 5
+PORCJA = 512  # tyle wierszy macierzy podobieństw liczymy naraz (pamięć rośnie z n, nie z n²)
+KOLEJNOSC_OBSZAROW: tuple[Obszar, ...] = ("projekty", "wiedza", "kariera")
+
+_OGONKI = str.maketrans("ąćęłńóśźż", "acelnoszz")
+INTERNET = Wezel("internet", "Internet", "wiedza spoza Twojego świata", "internet",
+                 ("internet", "wiadomosci", "szukaj"))
+
+
+def _liczebnik(n: int, jeden: str, kilka: str, wiele: str) -> str:
+    if n == 1:
+        return f"{n} {jeden}"
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return f"{n} {kilka}"
+    return f"{n} {wiele}"
+
+
+def odmiana_dokumentow(n: int) -> str:
+    return _liczebnik(n, "dokument", "dokumenty", "dokumentów")
+
+
+def _odmiana_fragmentow(n: int) -> str:
+    return _liczebnik(n, "fragment", "fragmenty", "fragmentów")
+
+
+def _slug(nazwa: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", nazwa.lower().translate(_OGONKI)).strip("-") or "wezel"
+
+
+def _rdzenie(nazwa: str) -> tuple[str, ...]:
+    slowa = re.findall(r"[a-z0-9]+", nazwa.lower().translate(_OGONKI))
+    return tuple(dict.fromkeys(s[:5] for s in slowa if len(s) >= 2))
+
+
+@dataclass
+class _Grupa:
+    nazwa: str
+    obszar: Obszar
+    prefiks: str
+    dokumenty: int = 0
+    fragmenty: int = 0
+
+
+def _grupy(pliki: list[tuple[str, str, int, float]]) -> list[_Grupa]:
+    """Podfolder drugiego poziomu albo (gdy pliku nie ma w podfolderze) sam plik."""
+    grupy: dict[str, _Grupa] = {}
+    for wzgledna, obszar, n_frag, _ in pliki:
+        czesci = wzgledna.split("/")
+        if len(czesci) >= 3:
+            klucz, nazwa, prefiks = "/".join(czesci[:2]), czesci[1], "/".join(czesci[:2]) + "/"
+        else:
+            klucz, nazwa, prefiks = wzgledna, czesci[-1].rsplit(".", 1)[0], wzgledna
+        g = grupy.setdefault(klucz, _Grupa(nazwa, obszar, prefiks))
+        g.dokumenty += 1
+        g.fragmenty += n_frag
+    return list(grupy.values())
+
+
+def _wybierz(grupy: list[_Grupa]) -> list[_Grupa]:
+    """Maks. MAKS_WEZLOW grup wg liczby fragmentów, ale każdy obszar ma swojego przedstawiciela."""
+    wedlug_liczby = sorted(grupy, key=lambda g: (-g.fragmenty, g.prefiks))
+    wybrane: list[_Grupa] = []
+    for obszar in KOLEJNOSC_OBSZAROW:
+        najlepsza = next((g for g in wedlug_liczby if g.obszar == obszar), None)
+        if najlepsza:
+            wybrane.append(najlepsza)
+    for g in wedlug_liczby:
+        if len(wybrane) >= MAKS_WEZLOW:
+            break
+        if g not in wybrane:
+            wybrane.append(g)
+    kolejnosc = {o: i for i, o in enumerate(KOLEJNOSC_OBSZAROW)}
+    return sorted(wybrane, key=lambda g: (kolejnosc[g.obszar], -g.fragmenty, g.prefiks))
+
+
+def _wezly(grupy: list[_Grupa]) -> tuple[Wezel, ...]:
+    uzyte = {"internet"}
+    wynik = []
+    for g in _wybierz(grupy):
+        baza = _slug(g.nazwa)
+        id_, i = baza, 2
+        while id_ in uzyte:
+            id_, i = f"{baza}-{i}", i + 1
+        uzyte.add(id_)
+        opis = f"{odmiana_dokumentow(g.dokumenty)} · {_odmiana_fragmentow(g.fragmenty)}"
+        wynik.append(Wezel(id_, g.nazwa, opis, g.obszar, _rdzenie(g.nazwa), g.prefiks))
+    return (*wynik, INTERNET)
+
+
+def _liczba_polaczen(indeks: Indeks) -> int:
+    """Pary fragmentów o podobieństwie >= PROG; każdy fragment łączy się z najwyżej 5 sąsiadami."""
+    macierz, _ = indeks.wektory()
+    n = len(macierz)
+    if n < 2:
+        return 0
+    pary: set[tuple[int, int]] = set()
+    k = min(MAKS_SASIADOW, n - 1)
+    for start in range(0, n, PORCJA):
+        blok = macierz[start:start + PORCJA] @ macierz.T
+        blok[np.arange(len(blok)), np.arange(start, start + len(blok))] = -1.0  # bez przekątnej
+        najlepsi = np.argpartition(-blok, k - 1, axis=1)[:, :k]
+        for wiersz, sasiedzi in enumerate(najlepsi):
+            i = start + wiersz
+            for j in sasiedzi:
+                if blok[wiersz, j] >= PROG_POLACZENIA:
+                    pary.add((min(i, int(j)), max(i, int(j))))
+    return len(pary)
+
+
+def _aktywnosc(pliki: list[tuple[str, str, int, float]], teraz: float | None) -> tuple[int, ...]:
+    godziny = [0] * 24
+    for _, _, _, mtime in pliki:
+        if teraz is not None and not teraz - 86400 <= mtime <= teraz:
+            continue
+        godziny[time.localtime(mtime).tm_hour] += 1
+    return tuple(godziny)
+
+
+def swiat_z_indeksu(indeks: Indeks, wlasciciel: str, teraz: float | None = None) -> Swiat:
+    """Świat z zawartości indeksu. `teraz` ogranicza aktywność do ostatniej doby (None: wszystkie pliki)."""
+    pliki = indeks.pliki_statystyki()
+    return Swiat(
+        wlasciciel=wlasciciel,
+        wezly=_wezly(_grupy(pliki)),
+        liczba_wezlow=indeks.liczba_fragmentow(),
+        liczba_polaczen=_liczba_polaczen(indeks),
+        aktywnosc_24h=_aktywnosc(pliki, teraz),
+    )

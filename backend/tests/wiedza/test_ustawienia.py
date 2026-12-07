@@ -38,3 +38,20 @@ def test_nieznany_obszar_to_blad(tmp_path):
 def test_wykluczenia_domyslne_zawieraja_sekrety():
     for wzorzec in (".env", "*.key", "*.pem", "id_rsa*", "node_modules", ".git"):
         assert wzorzec in WYKLUCZENIA_DOMYSLNE
+
+
+def test_brak_sciezki_w_folderze_to_blad(tmp_path):
+    plik = tmp_path / "u.toml"
+    plik.write_text('[[folder]]\nobszar = "wiedza"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="sciezka"):
+        wczytaj_ustawienia(plik)
+
+
+def test_wykluczenia_musza_byc_lista_napisow(tmp_path):
+    plik = tmp_path / "u.toml"
+    plik.write_text('wykluczenia = "praca"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="wykluczenia"):
+        wczytaj_ustawienia(plik)
+    plik.write_text("wykluczenia = [1, 2]\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="wykluczenia"):
+        wczytaj_ustawienia(plik)

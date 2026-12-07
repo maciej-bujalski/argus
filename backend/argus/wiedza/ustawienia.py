@@ -19,7 +19,10 @@ WYKLUCZENIA_DOMYSLNE: tuple[str, ...] = (
     "*.p12",
     "id_rsa*",
     "*secret*",
-    "*haslo*",
+    "*hasl*",
+    "*hasł*",
+    "*pesel*",
+    "*.kdbx",
     "*password*",
     ".git",
     "node_modules",
@@ -56,9 +59,14 @@ def wczytaj_ustawienia(plik: Path) -> Ustawienia:
             raise ValueError(
                 f"Nieznany obszar {obszar!r} w ustawieniach (dozwolone: {', '.join(OBSZARY_FOLDEROW)})"
             )
+        if not isinstance(wpis.get("sciezka"), str) or not wpis["sciezka"]:
+            raise ValueError("Folder w ustawieniach nie ma pola 'sciezka' (tekst)")
         foldery.append(FolderSwiata(Path(wpis["sciezka"]).expanduser(), obszar))
+    wykluczenia = dane.get("wykluczenia", [])
+    if not isinstance(wykluczenia, list) or not all(isinstance(w, str) for w in wykluczenia):
+        raise ValueError("Pole 'wykluczenia' musi być listą tekstów")
     return Ustawienia(
         foldery=tuple(foldery),
-        wykluczenia=tuple(dane.get("wykluczenia", [])),
+        wykluczenia=tuple(wykluczenia),
         model=dane.get("model", MODEL_DOMYSLNY),
     )

@@ -2,9 +2,10 @@
 import os
 import re
 from dataclasses import dataclass
-from fnmatch import fnmatch
+from fnmatch import fnmatchcase
 from functools import lru_cache
 from pathlib import Path
+from stat import S_ISLNK
 from typing import Iterator
 
 from argus.swiat import Obszar
@@ -50,14 +51,22 @@ def _regex_wzorca(wzorzec: str) -> re.Pattern[str]:
     return re.compile("".join(wynik) + r"\Z")
 
 
-def _wykluczony(wzgledna: str, wzorce: tuple[str, ...]) -> bool:
-    """Wzorzec bez "/" pasuje do dowolnego składnika ścieżki, ze "/" do całej ścieżki."""
-    skladniki = wzgledna.split("/")
+def _wykluczony(wzgledna: str, wzorce: tuple[str, ...], prefiks: str = "") -> bool:
+    """Dopasowanie bez rozróżniania wielkości liter.
+
+    Wzorzec bez "/" pasuje do dowolnego składnika ścieżki; zakończony "/" oznacza katalog
+    (jak bez niego). Wzorzec ze "/" pasuje do ścieżki względem folderu albo z jego nazwą.
+    """
+    pelna = f"{prefiks}/{wzgledna}".lower() if prefiks else wzgledna.lower()
+    rel = wzgledna.lower()
+    skladniki = rel.split("/")
     for wzorzec in wzorce:
-        if "/" in wzorzec:
-            if _regex_wzorca(wzorzec).match(wzgledna):
+        w = wzorzec.lower().rstrip("/")
+        if "/" in w:
+            rx = _regex_wzorca(w)
+            if rx.match(rel) or rx.match(pelna):
                 return True
-        elif any(fnmatch(s, wzorzec) for s in skladniki):
+        elif any(fnmatchcase(s, w) for s in skladniki):
             return True
     return False
 
@@ -67,22 +76,24 @@ def _pliki_folderu(folder: FolderSwiata, wzorce: tuple[str, ...]) -> Iterator[Pl
     if not korzen.is_dir():
         return
     for katalog, podkatalogi, nazwy in os.walk(korzen):
-        # Rzeczywiste wejście do podkatalogów przycinamy od razu (szybciej, bez sekretów).
+        # Dowiązania symboliczne (pliki i katalogi) pomijamy w całości: mogłyby
+        # obejść wykluczenia (notatka.md -> .env). Przycinamy też wykluczone katalogi.
         podkatalogi[:] = sorted(
             d for d in podkatalogi
-            if not _wykluczony(
-                (Path(katalog) / d).relative_to(korzen).as_posix(), wzorce)
+            if not (Path(katalog) / d).is_symlink()
+            and not _wykluczony(
+                (Path(katalog) / d).relative_to(korzen).as_posix(), wzorce, korzen.name)
         )
         for nazwa in sorted(nazwy):
             sciezka = Path(katalog) / nazwa
             rel = sciezka.relative_to(korzen).as_posix()
-            if sciezka.suffix.lower() not in ROZSZERZENIA or _wykluczony(rel, wzorce):
+            if sciezka.suffix.lower() not in ROZSZERZENIA or _wykluczony(rel, wzorce, korzen.name):
                 continue
-            rozwiazana = sciezka.resolve()
-            if not rozwiazana.is_relative_to(korzen) or not rozwiazana.is_file():
-                continue  # dowiązanie wychodzące poza folder
-            stat = rozwiazana.stat()
-            if stat.st_size > MAKS_ROZMIAR:
+            try:
+                stat = os.lstat(sciezka)  # lstat: nie podążamy za dowiązaniem
+            except OSError:
+                continue  # plik zniknął lub brak dostępu
+            if S_ISLNK(stat.st_mode) or stat.st_size > MAKS_ROZMIAR:
                 continue
             yield Plik(
                 sciezka=sciezka,

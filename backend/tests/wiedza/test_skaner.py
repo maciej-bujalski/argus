@@ -90,3 +90,57 @@ def test_kolejnosc_deterministyczna(tmp_path):
 
 def test_brak_folderu_nie_psuje_skanu(tmp_path):
     assert _wzgledne(_ust(tmp_path / "nie_ma")) == []
+
+
+def test_pomija_symlinki_do_plikow_i_katalogow_wewnatrz(tmp_path):
+    f = tmp_path / "k"
+    _zapisz(f / "ok.md")
+    _zapisz(f / ".env", "SEKRET")
+    os.symlink(f / ".env", f / "notatka.md")
+    _zapisz(f / "prawdziwy" / "a.md")
+    os.symlink(f / "prawdziwy", f / "alias")
+    assert _wzgledne(_ust(f)) == ["k/ok.md", "k/prawdziwy/a.md"]
+
+
+def test_wykluczenia_ignoruja_wielkosc_liter_i_polskie_znaki(tmp_path):
+    f = tmp_path / "k"
+    _zapisz(f / "ok.md")
+    for nazwa in (".ENV", "ID_RSA", "Secret.md", "hasło.txt", "Hasła.md", "PESEL.txt", "baza.KDBX", "Klucz.PEM"):
+        _zapisz(f / nazwa)
+    assert _wzgledne(_ust(f)) == ["k/ok.md"]
+
+
+def test_wykluczenia_uzytkownika_ignoruja_wielkosc_liter(tmp_path):
+    f = tmp_path / "k"
+    _zapisz(f / "ok.md")
+    _zapisz(f / "Praca" / "a.md")
+    assert _wzgledne(_ust(f, ("**/praca/**",))) == ["k/ok.md"]
+
+
+def test_wzorzec_z_koncowym_ukosnikiem_to_katalog(tmp_path):
+    f = tmp_path / "k"
+    _zapisz(f / "ok.md")
+    _zapisz(f / "x" / "praca" / "a.md")
+    assert _wzgledne(_ust(f, ("praca/",))) == ["k/ok.md"]
+
+
+def test_wzorzec_z_ukosnikiem_moze_zawierac_nazwe_folderu(tmp_path):
+    f = tmp_path / "Notatki"
+    _zapisz(f / "ok.md")
+    _zapisz(f / "praca" / "a.md")
+    assert _wzgledne(_ust(f, ("Notatki/praca/**",))) == ["Notatki/ok.md"]
+
+
+def test_plik_znikajacy_podczas_skanu_jest_pomijany(tmp_path, monkeypatch):
+    f = tmp_path / "k"
+    _zapisz(f / "ok.md")
+    _zapisz(f / "zly.md")
+    oryginal = os.lstat
+
+    def lstat(p, *a, **kw):
+        if str(p).endswith("zly.md"):
+            raise PermissionError("brak dostepu")
+        return oryginal(p, *a, **kw)
+
+    monkeypatch.setattr("argus.wiedza.skaner.os.lstat", lstat)
+    assert _wzgledne(_ust(f)) == ["k/ok.md"]

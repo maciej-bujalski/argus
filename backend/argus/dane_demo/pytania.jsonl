@@ -12,28 +12,28 @@
 {"pytanie": "Jak działają funkcje okna LAG i LEAD w SQL?", "oczekiwane": ["Notatki/kurs-sql.md"], "rodzaj": "dokladne"}
 {"pytanie": "Jakie trzy warstwy modeli stosuję w dbt?", "oczekiwane": ["Notatki/kurs-dbt.md"], "rodzaj": "dokladne"}
 {"pytanie": "Co książka o potokach danych mówi o idempotentności zadań?", "oczekiwane": ["Notatki/ksiazka-dane-w-ruchu.md"], "rodzaj": "dokladne"}
-{"pytanie": "Ilu użytkowników na wariant potrzeba w teście A/B przy konwersji 4%?", "oczekiwane": ["Notatki/ksiazka-statystyka-w-praktyce.md"], "rodzaj": "dokladne"}
 {"pytanie": "Jakie rady dała mentorka o moim CV?", "oczekiwane": ["Notatki/spotkanie-mentoring.md"], "rodzaj": "dokladne"}
 {"pytanie": "Co ustalono na spotkaniu zespołu w marcu o migracji raportu sprzedażowego?", "oczekiwane": ["Notatki/spotkanie-zespol-2025-03.docx"], "rodzaj": "dokladne"}
 {"pytanie": "Jak wygląda długi bieg w tygodniu dwunastym planu półmaratonu?", "oczekiwane": ["Notatki/plan-treningowy-polmaraton.md"], "rodzaj": "dokladne"}
 {"pytanie": "Jakie zadanie z kodem dostałam od Piotra na rozmowie w Zefir Pay?", "oczekiwane": ["Kariera/rozmowa-zefir-pay.md"], "rodzaj": "dokladne"}
 {"pytanie": "Jakie dokumenty mam dostarczyć kadrom w pierwszym tygodniu pracy?", "oczekiwane": ["Kariera/dane-do-umowy.md"], "rodzaj": "dokladne"}
-{"pytanie": "Dlaczego jeden termometr przy domu nie wystarczy w sadzie?", "oczekiwane": ["Projekty/Sad i pogoda/czujniki-i-kalibracja.md"], "rodzaj": "parafraza"}
-{"pytanie": "Co poszło nie tak, gdy model pokazywał 7% błędu zamiast prawdziwego wyniku?", "oczekiwane": ["Projekty/Rowery miejskie/wyniki-modeli.md", "Notatki/walidacja-modeli.md"], "rodzaj": "parafraza"}
-{"pytanie": "W jakiej pogodzie ludzie najchętniej jeżdżą jednośladami i co się dzieje w upał?", "oczekiwane": ["Projekty/Rowery miejskie/wplyw-pogody.md"], "rodzaj": "parafraza"}
-{"pytanie": "O której godzinie wynajem jest największy w dni robocze?", "oczekiwane": ["Projekty/Rowery miejskie/analiza-stacji.md"], "rodzaj": "parafraza"}
-{"pytanie": "Którzy klienci sklepu z herbatą kupują najczęściej i przynoszą najwięcej pieniędzy?", "oczekiwane": ["Projekty/Herbaciarnia/segmentacja-klientow.md"], "rodzaj": "parafraza"}
-{"pytanie": "Co sprzedaje się latem w sklepie z herbatą, gdy jest gorąco?", "oczekiwane": ["Projekty/Herbaciarnia/analiza-sprzedazy.md"], "rodzaj": "parafraza"}
-{"pytanie": "Ile towaru sklep powinien zamawiać u importera na kolejny miesiąc?", "oczekiwane": ["Projekty/Herbaciarnia/wyniki-prognozy-popytu.md"], "rodzaj": "parafraza"}
-{"pytanie": "Jak sprawdzić, że dane z dzisiaj są podejrzanie skąpe, choć nic się nie zepsuło?", "oczekiwane": ["Notatki/ksiazka-dane-w-ruchu.md"], "rodzaj": "parafraza"}
-{"pytanie": "Czy wolno zerkać na wyniki eksperymentu przed jego końcem?", "oczekiwane": ["Notatki/ksiazka-statystyka-w-praktyce.md"], "rodzaj": "parafraza"}
-{"pytanie": "Jak przejść z robienia raportów do budowania potoków danych, co radziła doświadczona osoba?", "oczekiwane": ["Notatki/spotkanie-mentoring.md"], "rodzaj": "parafraza"}
-{"pytanie": "Ile pieniędzy mam odłożyć na czas zmiany posady?", "oczekiwane": ["Notatki/cele-na-rok-2026.md"], "rodzaj": "parafraza"}
-{"pytanie": "Dokąd jedziemy na wakacje w góry i jakie mamy trasy?", "oczekiwane": ["Notatki/plan-urlopu-sudety.md"], "rodzaj": "parafraza"}
-{"pytanie": "Kiedy zdawałam egzamin chmurowy i ile punktów dostałam?", "oczekiwane": ["Kariera/certyfikaty-i-kursy.pdf"], "rodzaj": "parafraza"}
-{"pytanie": "Które firmy, do których aplikowałam, nie odpisały?", "oczekiwane": ["Kariera/oferty-pracy.md"], "rodzaj": "parafraza"}
-{"pytanie": "Jakie zadanie domowe dostałam od firmy zajmującej się magazynami i dostawami?", "oczekiwane": ["Kariera/rozmowa-brzask-logistyka.md"], "rodzaj": "parafraza"}
-{"pytanie": "Jaka będzie pogoda we Wrocławiu w przyszłym tygodniu?", "oczekiwane": [], "rodzaj": "spoza"}
+{"pytanie": "Czemu to, co widać przy domu, nie oddaje tego, co dzieje się na najniższym kawałku terenu?", "oczekiwane": ["Projekty/Sad i pogoda/czujniki-i-kalibracja.md"], "rodzaj": "parafraza"}
+{"pytanie": "Dlaczego wynik był zbyt piękny, żeby był prawdziwy, i skąd wzięła się ta podejrzana skuteczność?", "oczekiwane": ["Projekty/Rowery miejskie/wyniki-modeli.md", "Notatki/walidacja-modeli.md"], "rodzaj": "parafraza"}
+{"pytanie": "Przy jakiej aurze chętniej wsiadamy na dwa kółka, a kiedy odpuszczamy?", "oczekiwane": ["Projekty/Rowery miejskie/wplyw-pogody.md"], "rodzaj": "parafraza"}
+{"pytanie": "W jakich porach dnia system miejski jest najbardziej oblegany w tygodniu pracy?", "oczekiwane": ["Projekty/Rowery miejskie/analiza-stacji.md"], "rodzaj": "parafraza"}
+{"pytanie": "Do którego typu kupujących warto adresować promocje i komunikaty?", "oczekiwane": ["Projekty/Herbaciarnia/segmentacja-klientow.md"], "rodzaj": "parafraza"}
+{"pytanie": "Co kupują ludzie w upalne miesiące, żeby się ochłodzić?", "oczekiwane": ["Projekty/Herbaciarnia/analiza-sprzedazy.md"], "rodzaj": "parafraza"}
+{"pytanie": "Ile towaru dokupić na kolejne tygodnie, żeby nie zabrakło hitów?", "oczekiwane": ["Projekty/Herbaciarnia/wyniki-prognozy-popytu.md"], "rodzaj": "parafraza"}
+{"pytanie": "Jak zauważyć, że dostawca danych cicho przestał działać, choć potok formalnie przeszedł?", "oczekiwane": ["Notatki/ksiazka-dane-w-ruchu.md"], "rodzaj": "parafraza"}
+{"pytanie": "Dlaczego nie powinno się kończyć badania porównawczego, gdy tylko wynik wygląda dobrze?", "oczekiwane": ["Notatki/ksiazka-statystyka-w-praktyce.md"], "rodzaj": "parafraza"}
+{"pytanie": "Co usłyszałam od doświadczonej koleżanki po fachu na temat zmiany specjalizacji?", "oczekiwane": ["Notatki/spotkanie-mentoring.md"], "rodzaj": "parafraza"}
+{"pytanie": "Jaką kwotę mam zgromadzić na czas przejściowy między jednym zatrudnieniem a drugim?", "oczekiwane": ["Notatki/cele-na-rok-2026.md"], "rodzaj": "parafraza"}
+{"pytanie": "Dokąd jedziemy na wakacje w góry i gdzie nocujemy?", "oczekiwane": ["Notatki/plan-urlopu-sudety.md"], "rodzaj": "parafraza"}
+{"pytanie": "Jak mi poszło na kwietniowym sprawdzianie kompetencji i na ile lat ważny jest dokument?", "oczekiwane": ["Kariera/certyfikaty-i-kursy.pdf"], "rodzaj": "parafraza"}
+{"pytanie": "Do kogo rozesłałam podania i nie dostałam żadnego odzewu?", "oczekiwane": ["Kariera/oferty-pracy.md"], "rodzaj": "parafraza"}
+{"pytanie": "Jaki plan na jednej stronie miałam przygotować w tydzień dla operatora składów i przesyłek?", "oczekiwane": ["Kariera/rozmowa-brzask-logistyka.md"], "rodzaj": "parafraza"}
+{"pytanie": "Co zrobili najbliżsi, gdy w nocy robiło się lodowato?", "oczekiwane": ["Projekty/Sad i pogoda/dziennik-sezonu-2025.md"], "rodzaj": "parafraza"}
+{"pytanie": "Jak uprawiać pomidory na balkonie?", "oczekiwane": [], "rodzaj": "spoza"}
 {"pytanie": "Ile wynosi dzisiaj kurs euro?", "oczekiwane": [], "rodzaj": "spoza"}
 {"pytanie": "Kto wygrał ostatnią Ligę Mistrzów?", "oczekiwane": [], "rodzaj": "spoza"}
 {"pytanie": "Jak zrobić ciasto drożdżowe z kruszonką?", "oczekiwane": [], "rodzaj": "spoza"}

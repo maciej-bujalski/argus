@@ -1,5 +1,6 @@
 """Korpus demo: wystarczająco duży, czytelny dla ekstrakcji, spójny ze zbiorem pytań."""
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ from argus.demo import KORPUS_DEMO, ustawienia_demo
 from argus.wiedza.ekstrakcja import wyciagnij_tekst
 from argus.wiedza.filtr import maskuj_wrazliwe
 from argus.wiedza.skaner import skanuj
+from argus.wiedza.szukaj import STOP
 
 PYTANIA = Path(__file__).parent.parent / "argus" / "dane_demo" / "pytania.jsonl"
 
@@ -64,3 +66,30 @@ def test_korpus_ma_dane_do_maskowania(pliki):
 
 def test_korpus_demo_istnieje():
     assert KORPUS_DEMO.is_dir()
+
+
+_OGONKI = str.maketrans("ąćęłńóśźż", "acelnoszz")
+
+
+def _rdzenie(tekst: str) -> set[str]:
+    """Rdzenie jak w EmbedderHash: małe litery, bez ogonków, 5 znaków, słowa od 4 znaków, bez stop-słów."""
+    slowa = re.findall(r"\w+", tekst.lower().translate(_OGONKI))
+    return {w[:5] for w in slowa if len(w) >= 4 and w not in STOP}
+
+
+def test_parafrazy_nie_dziela_rzadkich_rdzeni_z_oczekiwanym(pliki, pytania):
+    teksty = {p.wzgledna: wyciagnij_tekst(p.sciezka) for p in pliki}
+    rdzenie = {w: _rdzenie(t) for w, t in teksty.items()}
+    df: dict[str, int] = {}
+    for r in rdzenie.values():
+        for x in r:
+            df[x] = df.get(x, 0) + 1
+    for q in pytania:
+        if q["rodzaj"] != "parafraza":
+            continue
+        moje = _rdzenie(q["pytanie"])
+        liczby = set(re.findall(r"\d[\d,.]*", q["pytanie"]))
+        for w in q["oczekiwane"]:
+            wspolne = {x for x in moje & rdzenie[w] if df[x] <= 3}
+            assert not wspolne, (q["pytanie"], w, wspolne)
+            assert not {l for l in liczby if l in teksty[w]}, (q["pytanie"], w)

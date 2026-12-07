@@ -33,12 +33,20 @@ _KONIEC = object()
 
 
 _ZNACZNIKI = re.compile(
-    r"<<<|>>>|Fragmenty\s+z\s+mojego\s+świata\s*:|Pytanie\s+użytkownika\s*:", re.IGNORECASE)
+    r"<{3,}|>{3,}|Fragmenty\s+z\s+mojego\s+świata\s*:|Pytanie\s+użytkownika\s*:", re.IGNORECASE)
 
 
 def _bez_znacznikow(tekst: str) -> str:
-    """Usuwa z treści dokumentu sekwencje, którymi budujemy strukturę pytania (żeby jej nie podrobił)."""
-    return _ZNACZNIKI.sub("", tekst)
+    """Usuwa z treści dokumentu sekwencje, którymi budujemy strukturę pytania.
+
+    Dopasowanie zamieniamy na spację (nie na nic), żeby sąsiednie kawałki nie skleiły się
+    w nowy znacznik, i powtarzamy do skutku (pętla to dodatkowe zabezpieczenie).
+    """
+    while True:
+        czysty = _ZNACZNIKI.sub(" ", tekst)
+        if czysty == tekst:
+            return tekst
+        tekst = czysty
 
 
 def zbuduj_pytanie(tekst: str, trafienia: list[Trafienie]) -> str:

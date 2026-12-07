@@ -60,3 +60,37 @@ def test_licznik_masek():
 def test_licznik_tylko_wystapienia():
     _, licznik = maskuj_wrazliwe("nic tu nie ma")
     assert licznik == {}
+
+
+def test_iban_male_litery_i_bez_prefiksu():
+    assert maskuj_wrazliwe("konto pl61109010140000071219812874")[0] == "konto [IBAN]"
+    assert maskuj_wrazliwe("konto 61 1090 1014 0000 0712 1981 2874 ok")[0] == "konto [IBAN] ok"
+    assert maskuj_wrazliwe("konto 61109010140000071219812874")[0] == "konto [IBAN]"
+
+
+def test_26_cyfr_bez_poprawnej_sumy_zostaje():
+    wejscie = "id 61109010140000071219812875"
+    tekst, licznik = maskuj_wrazliwe(wejscie)
+    assert tekst == wejscie
+    assert licznik == {}
+
+
+def test_telefon_z_prefiksami():
+    for w in ("(+48) 600 123 456", "0048 600 123 456", "+48 600-123-456"):
+        assert maskuj_wrazliwe(f"tel {w} ok")[0] == "tel [TELEFON] ok"
+
+
+def test_telefon_za_dlugi_zostaje():
+    wejscie = "ciag 600 123 456 789"
+    assert maskuj_wrazliwe(wejscie)[0] == wejscie
+
+
+def test_email_z_plusem_i_subdomena():
+    tekst, licznik = maskuj_wrazliwe("jan+tag@mail.firma.com.pl")
+    assert tekst == "[EMAIL]"
+    assert licznik == {"email": 1}
+
+
+def test_pesel_w_dluzszym_ciagu_zostaje():
+    wejscie = f"1{PESEL_OK}2"
+    assert maskuj_wrazliwe(wejscie)[0] == wejscie

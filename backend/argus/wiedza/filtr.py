@@ -3,11 +3,13 @@ import re
 from typing import Callable
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-_IBAN = re.compile(r"(?<![\w])PL ?\d{2}(?: ?\d{4}){6}(?!\d)")
+_IBAN = re.compile(r"(?<!\w)PL ?\d{2}(?: ?\d{4}){6}(?!\d)", re.I)
+_IBAN_BEZ_PREFIKSU = re.compile(r"(?<!\d)\d{2}(?: ?\d{4}){6}(?!\d)")
 _KARTA = re.compile(r"(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)")
 _PESEL = re.compile(r"(?<!\d)\d{11}(?!\d)")
 _TELEFON = re.compile(
-    r"(?<![\d+])(?:\+48[ -]?\d{3}[ -]?\d{3}[ -]?\d{3}|\d{3}[ -]\d{3}[ -]\d{3})(?!\d)"
+    r"(?<![\d+])(?<!\d[ -])(?:(?:\(\+48\)|\+48|0048)[ -]?\d{3}[ -]?\d{3}[ -]?\d{3}"
+    r"|\d{3}[ -]\d{3}[ -]\d{3})(?![ -]?\d)"
 )
 
 _WAGI_PESEL = (1, 3, 7, 9, 1, 3, 7, 9, 1, 3)
@@ -28,6 +30,11 @@ def _luhn_poprawny(cyfry: str) -> bool:
                 n -= 9
         suma += n
     return suma % 10 == 0
+
+
+def _iban_pl_poprawny(cyfry: str) -> bool:
+    """Suma mod 97 dla polskiego IBAN-u zapisanego bez prefiksu PL (26 cyfr)."""
+    return int(cyfry[2:] + "2521" + cyfry[:2]) % 97 == 1
 
 
 def _tylko_cyfry(tekst: str) -> str:
@@ -56,6 +63,7 @@ def maskuj_wrazliwe(tekst: str) -> tuple[str, dict[str, int]]:
 
     podmien(_EMAIL, "email", "[EMAIL]")
     podmien(_IBAN, "iban", "[IBAN]")
+    podmien(_IBAN_BEZ_PREFIKSU, "iban", "[IBAN]", _iban_pl_poprawny)
     podmien(_KARTA, "karta", "[KARTA]", _luhn_poprawny)
     podmien(_PESEL, "pesel", "[PESEL]", _pesel_poprawny)
     podmien(_TELEFON, "telefon", "[TELEFON]")

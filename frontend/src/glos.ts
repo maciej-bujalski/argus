@@ -24,11 +24,16 @@ export function syntezaDostepna(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined'
 }
 
+// Odnośniki do źródeł ("[1]") są dla oczu, nie dla ucha: synteza czytałaby "nawias jeden"
+export function tekstDoMowy(tekst: string): string {
+  return tekst.replace(/\s*\[\d+\]/g, '')
+}
+
 export function powiedz(tekst: string): Promise<void> {
   return new Promise<void>((gotowe) => {
     if (bezGlosu() || !syntezaDostepna()) return gotowe()
     speechSynthesis.cancel()
-    const u = new SpeechSynthesisUtterance(tekst)
+    const u = new SpeechSynthesisUtterance(tekstDoMowy(tekst))
     u.lang = 'pl-PL'
     u.rate = 1.02
     u.pitch = 0.8

@@ -97,6 +97,14 @@ describe('usePolaczenie', () => {
     expect(result.current.dziennik).toHaveLength(0)
   })
 
+  it('przyjmuje zdarzenie zrodla', () => {
+    const { result } = renderHook(() => usePolaczenie())
+    act(() => ostatni().otworz())
+    const zrodlo = { nr: 1, sciezka: 'a.md', obszar: 'wiedza', naglowek: '', cytat: 'x', wynik: 0.5 }
+    act(() => ostatni().odbierz({ typ: 'zrodla', zrodla: [zrodlo] }))
+    expect(result.current.zrodla).toEqual([zrodlo])
+  })
+
   it('wysyła polecenia tylko przy otwartym gnieździe', () => {
     const { result } = renderHook(() => usePolaczenie())
     act(() => result.current.zapytaj('a'))

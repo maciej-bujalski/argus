@@ -14,7 +14,9 @@ export function pozycjaWezla(indeks: number, ile: number): [number, number, numb
   const sin = Math.sin(kat) // z kamerą z przodu: sin>0 to przód (niżej), sin<0 tył (wyżej)
   // przód opada liniowo, tył rośnie z kwadratem (boki niżej, środek tyłu wysoko), żeby etykiety z tyłu nie nachodziły na siebie
   const y = sin > 0 ? 0.2 - 2.7 * sin : 0.2 + 1.9 * sin * sin
-  const rozstaw = 1 + 0.25 * Math.max(0, -sin) // tył lekko szerzej, żeby sąsiednie etykiety się nie stykały
+  // tył szerzej (najmocniej po skosie z tyłu), żeby etykiety rosnące ku środkowi nie nachodziły na siebie;
+  // kwadrat sinusa trzyma boki blisko X_MAX, więc węzły nie wchodzą pod panele boczne
+  const rozstaw = sin < 0 ? 1 + 0.6 * sin * sin : 1
   return [Math.cos(kat) * X_MAX * promien * rozstaw, y, Math.sin(kat) * Z_MAX * promien]
 }
 

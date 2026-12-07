@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { powiedz, wyodrebnijPolecenie } from '../src/glos'
+import { powiedz, tekstDoMowy, wyodrebnijPolecenie } from '../src/glos'
 
 describe('wyodrebnijPolecenie', () => {
   it('zwraca polecenie po słowie budzącym', () => {
@@ -68,5 +68,14 @@ describe('useRozpoznawanie: błędy', () => {
     expect(result.current.blad).toBe('Brak dostępu do mikrofonu')
     expect(instancje).toHaveLength(1) // brak restartu
     delete (window as unknown as Record<string, unknown>).webkitSpeechRecognition
+  })
+})
+
+describe('tekstDoMowy', () => {
+  it('usuwa odnośniki [n] razem ze spacją przed nimi', () => {
+    expect(tekstDoMowy('Model ma MAE 3,1 [1]. Drugi wynik [2][3] jest gorszy.')).toBe('Model ma MAE 3,1. Drugi wynik jest gorszy.')
+  })
+  it('zostawia zwykłe nawiasy i liczby', () => {
+    expect(tekstDoMowy('Wynik (2024) to [brak danych] i 5 punktów.')).toBe('Wynik (2024) to [brak danych] i 5 punktów.')
   })
 })

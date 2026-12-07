@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { liczba, liczbaDz } from '../src/format'
+import { liczba, liczbaDz, odmiana } from '../src/format'
 
 // Intl wstawia twardą spację (U+00A0) lub wąską (U+202F), więc normalizujemy
 const norm = (s: string) => s.replace(/[  ]/g, ' ')
@@ -15,5 +15,23 @@ describe('format liczb', () => {
   it('ułamek z przecinkiem', () => {
     expect(liczbaDz(2.34)).toBe('2,3')
     expect(norm(liczbaDz(1234.5))).toBe('1 234,5')
+  })
+})
+
+describe('odmiana', () => {
+  const FORMY = ['fragment', 'fragmenty', 'fragmentów'] as const
+  it('liczba pojedyncza dla 1', () => {
+    expect(odmiana(1, FORMY)).toBe('fragment')
+  })
+  it('2-4 (poza 12-14) w mianowniku mnogim', () => {
+    expect(odmiana(3, FORMY)).toBe('fragmenty')
+    expect(odmiana(22, FORMY)).toBe('fragmenty')
+    expect(odmiana(13, FORMY)).toBe('fragmentów')
+  })
+  it('0, 5-21 i reszta w dopełniaczu', () => {
+    expect(odmiana(0, FORMY)).toBe('fragmentów')
+    expect(odmiana(5, FORMY)).toBe('fragmentów')
+    expect(odmiana(208, FORMY)).toBe('fragmentów')
+    expect(odmiana(111, FORMY)).toBe('fragmentów')
   })
 })

@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import Scena from './Scena'
 import { Luk, Oscyloskop, Panel, Widmo, useFps } from './hud/elementy'
 import { powiedz, syntezaDostepna, useRozpoznawanie } from './glos'
-import { liczba, liczbaDz } from './format'
+import { liczba, liczbaDz, odmiana } from './format'
 import { usePolaczenie } from './polaczenie'
 import { kolorObszaru } from './uklad'
+import { PodgladZrodla, TekstZOdnosnikami, Zrodla } from './hud/Zrodla'
+import type { Zrodlo } from './typy'
 
 const godzina = () => new Date().toLocaleTimeString('pl-PL')
 const BRAK = '—'
@@ -28,11 +30,14 @@ function kodWezla(id: string): string {
 
 export default function App() {
   const p = usePolaczenie()
-  const { stan, swiat, fokus, polaczony, pytanie, odpowiedz, blad, wymiany, czasOdpowiedzi } = p
+  const { stan, swiat, fokus, polaczony, pytanie, odpowiedz, blad, wymiany, czasOdpowiedzi, zrodla, zadanoPytanie } = p
   const [zegar, setZegar] = useState(godzina())
   const [pole, setPole] = useState('')
   const [pokazane, setPokazane] = useState(0)
   const [skanId, setSkanId] = useState<string | null>(null)
+  const [podswietlone, setPodswietlone] = useState<number | null>(null) // nr źródła wskazany w panelu albo w odpowiedzi
+  const [otwarte, setOtwarte] = useState<Zrodlo | null>(null) // źródło w podglądzie
+  const zamknijPodglad = useCallback(() => setOtwarte(null), [])
   const fps = useFps()
 
   const wezly = useMemo(() => swiat?.wezly ?? [], [swiat])
@@ -69,6 +74,7 @@ export default function App() {
       if (e.code !== 'Space' || e.repeat) return
       const t = e.target as HTMLElement | null
       if (t && ['INPUT', 'TEXTAREA', 'BUTTON', 'SELECT'].includes(t.tagName)) return
+      if (t?.closest('[role="dialog"]')) return // w podglądzie źródła spacja przewija tekst
       e.preventDefault()
       razRef.current()
     }
@@ -150,7 +156,7 @@ export default function App() {
           <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" /><circle cx="20" cy="20" r="11" className="l2" /><path d="M12 15h16l-8 14z" /></svg>
           <div>
             <h1>A.R.G.U.S</h1>
-            <p>Ultra core · etap 1 · <span className="mig">●</span> {polaczony ? 'online' : 'offline'}</p>
+            <p>Ultra core · etap 2 · <span className="mig">●</span> {polaczony ? 'online' : 'offline'}</p>
           </div>
         </div>
         <nav>
@@ -169,7 +175,7 @@ export default function App() {
         </nav>
         <div className="pasek-prawo">
           <div className="chip"><span className={`kropka ${polaczony ? 'ok' : ''}`} />Rdzeń · {polaczony ? 'online' : 'offline'}</div>
-          <div className="chip"><span className={`kropka ${swiat ? 'ok' : ''}`} />Świat · {swiat ? `${liczba(swiat.liczba_wezlow)} węzłów` : BRAK}</div>
+          <div className="chip"><span className={`kropka ${swiat ? 'ok' : ''}`} />Świat · {swiat ? `${liczba(swiat.liczba_wezlow)} ${odmiana(swiat.liczba_wezlow, ['fragment', 'fragmenty', 'fragmentów'])}` : BRAK}</div>
           <div className="zegar">{zegar}<small>{new Date().toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short' })}</small></div>
         </div>
       </header>
@@ -228,11 +234,20 @@ export default function App() {
           <dl>
             <dt>Obszar</dt><dd>{wezel?.obszar ?? BRAK}</dd>
             <dt>Pozycja</dt><dd>{wezel ? `${liczba(indeksWezla + 1)} / ${liczba(wezly.length)}` : BRAK}</dd>
-            <dt>Węzły świata</dt><dd>{swiat ? liczba(swiat.liczba_wezlow) : BRAK}</dd>
-            <dt>Połączenia</dt><dd>{swiat ? liczba(swiat.liczba_polaczen) : BRAK}</dd>
+            <dt>Fragmenty wiedzy</dt><dd>{swiat ? liczba(swiat.liczba_wezlow) : BRAK}</dd>
+            <dt>Powiązania</dt><dd>{swiat ? liczba(swiat.liczba_polaczen) : BRAK}</dd>
           </dl>
         </Panel>
-        <Panel kod="B·03" tytul="Aktywność · 24 h">
+        <Zrodla
+          zrodla={zrodla}
+          zadanoPytanie={zadanoPytanie}
+          liczbaFragmentow={swiat ? swiat.liczba_wezlow : null}
+          podswietlone={podswietlone}
+          onPodswietl={setPodswietlone}
+          onOtworz={setOtwarte}
+        />
+        {/* aktywnosc_24h: pliki świata wg godziny modyfikacji (z całego okresu, nie z ostatniej doby) */}
+        <Panel kod="B·04" tytul="Aktywność plików" status="wg godz.">
           <div className="slupki">
             {(aktywnosc.length ? aktywnosc : Array(24).fill(0)).map((x, i) => (
               <i key={i} style={{ height: `${(0.08 + 0.92 * (x / maxAkt)) * 100}%` }} className={i === new Date().getHours() ? 'teraz' : ''} />
@@ -252,7 +267,16 @@ export default function App() {
       {/* dół: rozmowa */}
       <section className="rozmowa">
         {pytanie && <p className="ty"><span>Ty ›</span> {pytanie}</p>}
-        <p className={`odp ${blad ? 'blad' : ''}`}>{tekstOdp.slice(0, pokazane)}<span className="kursor">▍</span></p>
+        <p className={`odp ${blad ? 'blad' : ''}`}>
+          <TekstZOdnosnikami
+            tekst={tekstOdp.slice(0, pokazane)}
+            zrodla={zrodla}
+            podswietlone={podswietlone}
+            onPodswietl={setPodswietlone}
+            onOtworz={setOtwarte}
+          />
+          <span className="kursor">▍</span>
+        </p>
         <form onSubmit={wyslij} className="wejscie">
           <button
             type="button"
@@ -275,6 +299,8 @@ export default function App() {
         </form>
         <Widmo stan={stan} />
       </section>
+
+      {otwarte && <PodgladZrodla key={`${otwarte.nr}:${otwarte.sciezka}`} zrodlo={otwarte} onZamknij={zamknijPodglad} />}
     </div>
   )
 }

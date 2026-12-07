@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reduktor, stanPoczatkowy } from '../src/polaczenie'
 import type { StanAplikacji } from '../src/polaczenie'
+import type { Zrodlo } from '../src/typy'
+
+const ZRODLO: Zrodlo = {
+  nr: 1, sciezka: 'projekty/rowery/wyniki.md', obszar: 'projekty', naglowek: 'Wyniki', cytat: 'MAE 3,1', wynik: 0.82,
+}
 
 describe('reduktor', () => {
   it('fragment dokleja tekst do odpowiedzi', () => {
@@ -51,6 +56,24 @@ describe('reduktor', () => {
     expect(s1.polaczony).toBe(false)
     expect(s1.stan).toBe('czuwanie')
     expect(reduktor(s1, { typ: 'polaczono' }).polaczony).toBe(true)
+  })
+
+  it('zrodla zapisuje źródła ostatniego pytania', () => {
+    const s = reduktor(stanPoczatkowy, { typ: 'zrodla', zrodla: [ZRODLO] })
+    expect(s.zrodla).toEqual([ZRODLO])
+  })
+
+  it('nowe pytanie czyści źródła i zaznacza, że pytanie padło', () => {
+    expect(stanPoczatkowy.zadanoPytanie).toBe(false)
+    const s0: StanAplikacji = { ...stanPoczatkowy, zrodla: [ZRODLO] }
+    const s = reduktor(s0, { typ: 'pytanie', tekst: 'Co dalej?' })
+    expect(s.zrodla).toEqual([])
+    expect(s.zadanoPytanie).toBe(true)
+  })
+
+  it('zrodla bez listy (uszkodzone zdarzenie) dają pustą listę', () => {
+    const z = { typ: 'zrodla', zrodla: null } as unknown as Parameters<typeof reduktor>[1]
+    expect(reduktor(stanPoczatkowy, z).zrodla).toEqual([])
   })
 
   describe('blad', () => {

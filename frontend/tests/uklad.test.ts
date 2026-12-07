@@ -26,6 +26,11 @@ describe('pozycjaWezla', () => {
     }
   })
 
+  it('węzły z tyłu po skosie są odsunięte od środka (ich etykiety rosną ku sobie)', () => {
+    // przy 7 węzłach to indeksy 2 i 4 (obok węzła na samej górze)
+    for (const i of [2, 4]) expect(Math.abs(pozycjaWezla(i, 7)[0])).toBeGreaterThan(2.6)
+  })
+
   it('środek przodu (pod rdzeniem) zostaje wolny', () => {
     for (let i = 0; i < 7; i++) {
       const [x, y] = pozycjaWezla(i, 7)

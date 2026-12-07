@@ -285,7 +285,8 @@ function Siec({ wezly, aktywny }: { wezly: Wezel[]; aktywny: string | null }) {
                 <span className="et-kropka" />
                 <div>
                   <b>{w.nazwa}</b>
-                  <small>{akt ? 'analiza…' : w.opis}</small>
+                  {/* oba podpisy w jednej komórce siatki: szerokość etykiety nie skacze, gdy węzeł staje się aktywny */}
+                  <small className="et-podpis"><span className={akt ? 'ukryty' : ''}>{w.opis}</span><span className={akt ? '' : 'ukryty'}>analiza…</span></small>
                 </div>
               </div>
             </Html>}

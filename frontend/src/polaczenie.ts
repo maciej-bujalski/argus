@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import type { Stan, Swiat, Wpis, Zdarzenie } from './typy'
+import type { Stan, Swiat, Wpis, Zdarzenie, Zrodlo } from './typy'
 
 export type StanAplikacji = {
   polaczony: boolean
@@ -11,6 +11,8 @@ export type StanAplikacji = {
   wymiany: number
   dziennik: Wpis[]
   blad: string | null
+  zrodla: Zrodlo[] // źródła ostatniego pytania
+  zadanoPytanie: boolean // czy w tej sesji padło już jakieś pytanie (pusty stan panelu źródeł)
 }
 
 export const stanPoczatkowy: StanAplikacji = {
@@ -23,6 +25,8 @@ export const stanPoczatkowy: StanAplikacji = {
   wymiany: 0,
   dziennik: [],
   blad: null,
+  zrodla: [],
+  zadanoPytanie: false,
 }
 
 type Akcja = Zdarzenie | { typ: 'polaczono' } | { typ: 'rozlaczono' }
@@ -52,7 +56,10 @@ export function reduktor(s: StanAplikacji, z: Akcja): StanAplikacji {
       return { ...s, stan: z.stan }
     case 'pytanie':
       // fokus czyścimy: serwer wysyła `fokus` tylko, gdy pytanie pasuje do węzła świata
-      return { ...s, pytanie: z.tekst, odpowiedz: '', blad: null, fokus: null }
+      // źródła też: należą do poprzedniego pytania
+      return { ...s, pytanie: z.tekst, odpowiedz: '', blad: null, fokus: null, zrodla: [], zadanoPytanie: true }
+    case 'zrodla':
+      return { ...s, zrodla: Array.isArray(z.zrodla) ? z.zrodla : [] }
     case 'fokus':
       return { ...s, fokus: z.wezel }
     case 'fragment':
@@ -72,7 +79,7 @@ export function reduktor(s: StanAplikacji, z: Akcja): StanAplikacji {
   }
 }
 
-const TYPY = ['stan', 'pytanie', 'fokus', 'fragment', 'odpowiedz', 'blad', 'dziennik']
+const TYPY = ['stan', 'pytanie', 'zrodla', 'fokus', 'fragment', 'odpowiedz', 'blad', 'dziennik']
 
 function czyZdarzenie(x: unknown): x is Zdarzenie {
   return (

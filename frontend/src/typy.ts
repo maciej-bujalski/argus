@@ -22,10 +22,21 @@ export type Wpis = {
   rodzaj: 'info' | 'ok' | 'akcent'
 }
 
+// Fragment z pamięci wiedzy, na którym oparto odpowiedź (backend: rozmowa._zrodlo_do_json)
+export type Zrodlo = {
+  nr: number // numer odnośnika [nr] w tekście odpowiedzi
+  sciezka: string // ścieżka względna pliku w świecie
+  obszar: string
+  naglowek: string // nagłówek sekcji, z której pochodzi fragment ("" gdy brak)
+  cytat: string // początek fragmentu
+  wynik: number // trafność 0..1
+}
+
 // Zdarzenia wysyłane przez serwer (pole `typ` rozróżnia rodzaje)
 export type Zdarzenie =
   | { typ: 'stan'; stan: Stan }
   | { typ: 'pytanie'; tekst: string }
+  | { typ: 'zrodla'; zrodla: Zrodlo[] } // po `pytanie`, przed `fokus` i odpowiedzią
   | { typ: 'fokus'; wezel: string } // tylko gdy pytanie pasuje do węzła świata
   | { typ: 'fragment'; tekst: string }
   | { typ: 'odpowiedz'; tekst: string; czas_s: number }

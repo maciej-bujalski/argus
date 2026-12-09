@@ -41,16 +41,19 @@ Czego jeszcze nie ma: grafu wiedzy, narzędzi i agenta, lokalnego głosu i model
 ARGUS odpowiada na podstawie Twoich dokumentów, a nie z pamięci modelu. Pipeline:
 
 1. **Skaner** przechodzi po wskazanych folderach (lista włączeń) i pomija wykluczenia: domyślnie sekrety
-   i katalogi techniczne (`.env`, `*.key`, `*.pem`, `*hasl*`, `*pesel*`, `.git`, `node_modules` i podobne)
+   i katalogi techniczne (`.env`, `*.key`, `*.pem`, `credentials*`, `*token*`, `.ssh`, `*hasl*`, `*pesel*`, `.git`, `node_modules` i podobne)
    oraz własne wzorce z ustawień.
 2. **Ekstrakcja** tekstu z plików tekstowych (md, txt, kod), notebooków, PDF i docx (pliki powyżej 5 MB i dowiązania są pomijane).
-3. **Maskowanie** danych wrażliwych (PESEL, IBAN, numery kart, e-maile, telefony) przed zapisem do indeksu.
+3. **Maskowanie** danych wrażliwych (PESEL, IBAN, numery kart, e-maile, telefony) oraz sekretów w treści
+   (klucze prywatne, `hasło: ...`, `API_KEY = ...`, tokeny typu `sk-`, `ghp_`, JWT) przed zapisem do indeksu.
+   To heurystyka: nie zastępuje trzymania sekretów poza folderami z dokumentami.
 4. **Fragmenty** (domyślnie do 800 znaków, z podziałem po akapitach i zdaniach, z nagłówkiem dokumentu).
 5. **Embeddingi** każdego fragmentu (model BAAI/bge-m3).
 6. **Indeks SQLite** z FTS5 (BM25) i wektorami; indeksacja przyrostowa po sumie sha256 pliku, więc przy
    kolejnym starcie przeliczane są tylko nowe i zmienione pliki.
 7. **Wyszukiwanie** pytania; dla modeli ze skalibrowanym progiem (bge-m3) trafność ocenia podobieństwo
-   wektorowe, a pytania spoza świata nie dostają źródeł.
+   wektorowe, a pytania wyraźnie spoza świata zwykle nie dostają źródeł (na zbiorze kontrolnym bge-m3
+   odrzuca 3 z 10, patrz Znane ograniczenia).
 8. **Odpowiedź** modelu z numerowanymi źródłami `[n]`; w interfejsie panel źródeł z cytatami.
 
 ### Własne dokumenty
@@ -72,8 +75,13 @@ sciezka = "~/Notatki"
 obszar = "wiedza"
 ```
 
+Nazwy folderów muszą być różne (nazwa jest początkiem ścieżki w indeksie); wzorzec wykluczenia zaczynający
+się od `/` (np. `/szkice`) dotyczy tylko korzenia folderu.
+
 Potem `cd backend && uv run argus --no-demo`. Pierwszy start indeksuje wszystko (chwilę trwa), kolejne tylko
-zmiany. Indeks leży w `~/.argus/indeks.sqlite` (świat demo ma osobny: `indeks-demo.sqlite`).
+zmiany. Indeks leży w `~/.argus/indeks-<model>.sqlite`, np. `indeks-baai-bge-m3.sqlite` (świat demo ma osobny:
+`indeks-demo-<model>.sqlite`). Każdy model ma własny plik, więc awaryjny start z prostszymi embeddingami
+nie kasuje indeksu głównego modelu.
 
 ### Prywatność
 

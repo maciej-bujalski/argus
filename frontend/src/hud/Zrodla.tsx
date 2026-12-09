@@ -7,7 +7,7 @@ import { kolorObszaru } from '../uklad'
 import { Panel } from './elementy'
 
 const nazwaPliku = (sciezka: string) => sciezka.split('/').pop() || sciezka
-// Wynik z backendu to suma RRF (ok. 0,03 dla najlepszego), więc pasek pokazuje trafność względem najlepszego źródła
+// Skala wyniku zależy od trybu (wektor: kosinus, hybryda: suma RRF), więc pasek pokazuje trafność względem najlepszego źródła
 const procentWzgledny = (wynik: number, najlepszy: number) =>
   najlepszy > 0 ? Math.round(Math.min(Math.max(wynik / najlepszy, 0), 1) * 100) : 0
 

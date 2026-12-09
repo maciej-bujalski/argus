@@ -139,6 +139,17 @@ def nazwa_pliku_indeksu(demo: bool, embedder: Embedder) -> str:
     return f"indeks-{'demo-' if demo else ''}{slug}.sqlite"
 
 
+STARE_PLIKI_INDEKSU = ("indeks.sqlite", "indeks-demo.sqlite")
+
+
+def podpowiedz_o_starych_indeksach(katalog: Path) -> None:
+    """Indeksy sprzed podziału na embeddery nie są już używane; nie kasujemy ich za użytkownika."""
+    stare = [n for n in STARE_PLIKI_INDEKSU if (katalog / n).exists()]
+    if stare:
+        print(f"Wskazówka: {', '.join(stare)} w {katalog} są nieużywane (indeksy mają teraz nazwę "
+              "z modelem) i mogą zawierać niezamaskowane dane; możesz je usunąć.")
+
+
 def przygotuj_swiat(args: argparse.Namespace) -> tuple[Swiat, Wyszukiwarka | None]:
     if args.demo:
         ustawienia = replace(ustawienia_demo(), wlasciciel=WLASCICIEL_DEMO)
@@ -156,6 +167,7 @@ def przygotuj_swiat(args: argparse.Namespace) -> tuple[Swiat, Wyszukiwarka | Non
             )
     embedder = wybierz_embedder(args.embedder, ustawienia.model)
     plik_indeksu = args.katalog / nazwa_pliku_indeksu(args.demo, embedder)
+    podpowiedz_o_starych_indeksach(args.katalog)
     try:
         return zindeksuj_swiat(ustawienia, plik_indeksu, embedder)
     except Exception as blad:  # noqa: BLE001 - bez indeksu nadal da się porozmawiać

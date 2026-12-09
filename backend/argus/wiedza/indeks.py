@@ -10,7 +10,7 @@ import numpy as np
 
 from argus.wiedza.ekstrakcja import BladEkstrakcji, wyciagnij_tekst
 from argus.wiedza.embeddingi import Embedder
-from argus.wiedza.filtr import maskuj_wrazliwe
+from argus.wiedza.filtr import WERSJA_FILTRA, maskuj_wrazliwe
 from argus.wiedza.fragmenty import podziel
 from argus.wiedza.skaner import Plik
 
@@ -108,7 +108,8 @@ class Indeks:
             self._polacz.execute("DELETE FROM fragmenty_fts")
             self._polacz.execute("DELETE FROM fragmenty")
             self._polacz.execute("DELETE FROM pliki")
-            self._ustaw_meta(embedder=embedder.nazwa, wymiar=embedder.wymiar, rozmiar_fragmentu=rozmiar)
+            self._ustaw_meta(embedder=embedder.nazwa, wymiar=embedder.wymiar, rozmiar_fragmentu=rozmiar,
+                             wersja_filtra=WERSJA_FILTRA)
 
     def _zakoduj(self, embedder: Embedder, teksty: list[str]) -> np.ndarray:
         czesci = [embedder.zakoduj(teksty[i:i + PARTIA], "dokument")
@@ -125,8 +126,9 @@ class Indeks:
     def _zindeksuj(self, pliki: list[Plik], embedder: Embedder,
                    rozmiar: int, zakladka: int) -> StatystykaIndeksacji:
         stat = StatystykaIndeksacji()
-        konfiguracja = (embedder.nazwa, str(embedder.wymiar), str(rozmiar))
-        if konfiguracja != (self._meta("embedder"), self._meta("wymiar"), self._meta("rozmiar_fragmentu")):
+        konfiguracja = (embedder.nazwa, str(embedder.wymiar), str(rozmiar), str(WERSJA_FILTRA))
+        if konfiguracja != (self._meta("embedder"), self._meta("wymiar"),
+                            self._meta("rozmiar_fragmentu"), self._meta("wersja_filtra")):
             self._wyczysc_i_ustaw_meta(embedder, rozmiar)
             self._cache = None
         istniejace = {w: (i, s) for i, w, s in self._polacz.execute(

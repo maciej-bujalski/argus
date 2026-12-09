@@ -282,3 +282,17 @@ def test_plik_ktorego_nie_da_sie_otworzyc_tez_znika_z_indeksu(tmp_path):
 
     assert len(s.bledy) == 1
     assert ind.liczba_plikow() == 0 and ind.liczba_fragmentow() == 0
+
+
+def test_zmiana_wersji_filtra_reindeksuje(tmp_path, monkeypatch):
+    import argus.wiedza.indeks as modul
+
+    ind = baza(tmp_path)
+    pliki = [plik(tmp_path, "a.md", "Tekst do zakodowania.")]
+    ind.zindeksuj(pliki, EmbedderHash(64))
+    assert ind.zindeksuj(pliki, EmbedderHash(64)).bez_zmian == 1
+
+    monkeypatch.setattr(modul, "WERSJA_FILTRA", modul.WERSJA_FILTRA + 1)
+    s = ind.zindeksuj(pliki, EmbedderHash(64))
+
+    assert s.nowe == 1 and s.bez_zmian == 0

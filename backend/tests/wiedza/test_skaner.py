@@ -217,3 +217,22 @@ def test_liczy_pominiete_bez_uprawnien(tmp_path):
         return
     assert wynik == ["k/ok.md"]
     assert pominiete.bez_dostepu == 1
+
+
+def test_wykluczenia_tokenow_precyzyjne(tmp_path):
+    from argus.wiedza.skaner import _wykluczony
+    from argus.wiedza.ustawienia import WYKLUCZENIA_DOMYSLNE
+
+    for nazwa in ("token.json", "access_token.txt", "hf-token.txt", "gh.token", "tokens.json",
+                  "x/my_tokens.yaml", ".git-credentials", ".npmrc", ".pypirc"):
+        assert _wykluczony(nazwa, WYKLUCZENIA_DOMYSLNE), nazwa
+    for nazwa in ("tokenizacja.md", "my_tokenizer.py", "notatki/tokeny-w-nlp.md"):
+        assert not _wykluczony(nazwa, WYKLUCZENIA_DOMYSLNE), nazwa
+
+
+def test_skaner_zostawia_pliki_o_tokenizacji(tmp_path):
+    f = tmp_path / "k"
+    _zapisz(f / "tokenizacja.md")
+    _zapisz(f / "my_tokenizer.py")
+    _zapisz(f / "token.json")
+    assert _wzgledne(_ust(f)) == ["k/my_tokenizer.py", "k/tokenizacja.md"]

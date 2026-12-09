@@ -183,3 +183,84 @@ def test_iban_z_nbsp_cienka_spacja_i_myslnikami(zapis):
     tekst, licznik = maskuj_wrazliwe(f"konto {zapis} ok")
     assert tekst == "konto [IBAN] ok"
     assert licznik["iban"] == 1
+
+
+# --- zwykly kod nie jest niszczony (N1) ---
+
+@pytest.mark.parametrize("linia", [
+    "password_field = form.cleaned_data['password']",
+    "token = tokenizer(text)",
+    "tokenizer = AutoTokenizer.from_pretrained(nazwa)",
+    "token_count = len(ids)",
+    "has_token = True",
+    "self.token = None",
+    "password = get_password()",
+    "secret_santa = 'Ola'",
+    "def f(token: str):",
+    "    token: str",
+    "token = None",
+    "password = null",
+])
+def test_zwykly_kod_nie_jest_maskowany(linia):
+    tekst, licznik = maskuj_wrazliwe(linia)
+    assert tekst == linia
+    assert not licznik
+
+
+@pytest.mark.parametrize("wejscie, oczekiwane", [
+    ('API_KEY="sk-abc"', 'API_KEY=[SEKRET]'),
+    ("export DB_PASSWORD=Pa55word", "export DB_PASSWORD=[SEKRET]"),
+    ("password: hunter2", "password: [SEKRET]"),
+    ("SECRET_KEY=django-insecure-xyz\nDEBUG=True", "SECRET_KEY=[SEKRET]\nDEBUG=True"),
+    ("sekret: moje123", "sekret: [SEKRET]"),
+    ("GITHUB_TOKEN=abc", "GITHUB_TOKEN=[SEKRET]"),
+    ("password = hunter2", "password = [SEKRET]"),
+    ("DB_PASSWORD_KEY=abc", "DB_PASSWORD_KEY=[SEKRET]"),
+])
+def test_przypisania_sekretow_nadal_maskowane(wejscie, oczekiwane):
+    tekst, _ = maskuj_wrazliwe(wejscie)
+    assert tekst == oczekiwane
+
+
+# --- kolejne ksztalty (N2) ---
+
+def test_haslo_w_adresie_url():
+    tekst, licznik = maskuj_wrazliwe("postgres://admin:Tajne123@db.example.pl:5432/baza")
+    assert tekst == "postgres://admin:[SEKRET]@db.example.pl:5432/baza"
+    assert licznik == {"sekret": 1}
+
+
+def test_adres_bez_hasla_zostaje():
+    zdanie = "zob. https://example.pl:8080/a i mail ala@example.pl"
+    tekst, _ = maskuj_wrazliwe(zdanie)
+    assert tekst.startswith("zob. https://example.pl:8080/a")
+
+
+@pytest.mark.parametrize("sekret", [
+    "Bearer abcdEFGH1234567890abcdEFGH.~+/-xyz",
+    "AIza" + "a1B2c3D4e5" * 3 + "a1B2c",
+    "glpat-" + "abcdEFGH1234567890ab",
+    "hf_" + "aB3dE5gH7j" * 3 + "xy",
+    "sk_live_" + "abcdEFGH1234567890abcd",
+    "rk_test_" + "abcdEFGH1234567890abcd",
+])
+def test_kolejne_ksztalty_tokenow(sekret):
+    tekst, licznik = maskuj_wrazliwe(f"nagłówek: {sekret} koniec")
+    assert "[SEKRET]" in tekst and "abcdEFGH" not in tekst and "a1B2c3D4" not in tekst
+    assert licznik["sekret"] == 1
+
+
+def test_bearer_zachowuje_slowo():
+    tekst, _ = maskuj_wrazliwe("Authorization: Bearer abcdEFGH1234567890abcdEFGH")
+    assert tekst == "Authorization: Bearer [SEKRET]"
+
+
+def test_zwykle_slowa_nie_sa_tokenami():
+    zdanie = "Bearer to okaziciel, hf_ i glpat- to tylko przedrostki, sk_live bez reszty"
+    assert maskuj_wrazliwe(zdanie) == (zdanie, {})
+
+
+def test_wersja_filtra_to_liczba():
+    from argus.wiedza.filtr import WERSJA_FILTRA
+
+    assert isinstance(WERSJA_FILTRA, int) and WERSJA_FILTRA >= 2

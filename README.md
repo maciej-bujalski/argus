@@ -41,7 +41,7 @@ Czego jeszcze nie ma: grafu wiedzy, narzędzi i agenta, lokalnego głosu i model
 ARGUS odpowiada na podstawie Twoich dokumentów, a nie z pamięci modelu. Pipeline:
 
 1. **Skaner** przechodzi po wskazanych folderach (lista włączeń) i pomija wykluczenia: domyślnie sekrety
-   i katalogi techniczne (`.env`, `*.key`, `*.pem`, `credentials*`, `*token*`, `.ssh`, `*hasl*`, `*pesel*`, `.git`, `node_modules` i podobne)
+   i katalogi techniczne (`.env`, `*.key`, `*.pem`, `credentials*`, `token.*`, `*_token.*`, `.ssh`, `.npmrc`, `*hasl*`, `*pesel*`, `.git`, `node_modules` i podobne)
    oraz własne wzorce z ustawień.
 2. **Ekstrakcja** tekstu z plików tekstowych (md, txt, kod), notebooków, PDF i docx (pliki powyżej 5 MB i dowiązania są pomijane).
 3. **Maskowanie** danych wrażliwych (PESEL, IBAN, numery kart, e-maile, telefony) oraz sekretów w treści

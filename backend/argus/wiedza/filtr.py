@@ -11,23 +11,41 @@ _DZIWNE_SPACJE = re.compile(r"[\u00a0\u2000-\u200a\u202f\u205f\u3000]")
 # --- sekrety w treści ---
 _PEM = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S)
-# Nazwa klucza zawiera jedno z tych słów (token, ale nie "tokens": max_tokens to nie sekret).
-_NAZWA_SEKRETU = (r"(?<![\w.-])[\w.-]*?(?:password|passwd|has[lł]o|secret|token(?!s)"
-                  r"|api[_-]?key|apikey|access[_-]?key)[\w.-]*[\"']?\s*")
-# klucz = wartość: przypisanie w kodzie i konfiguracji, wartość w cudzysłowie lub jedno słowo
-_SEKRET_ROWNA_SIE = re.compile(
-    "(?P<k>" + _NAZWA_SEKRETU + r"=(?!=)\s*)"
-    r"(?P<v>\"[^\"\n]*\"|'[^'\n]*'|[^\s,;)\]}]+)", re.I)
-# klucz: wartość: w cudzysłowie albo (YAML, ini) samo słowo w linii. Zdanie "Token: to jednostka"
-# ma za dużo słów, więc proza zostaje nietknięta.
-_SEKRET_DWUKROPEK = re.compile(
-    "(?P<k>" + _NAZWA_SEKRETU + r":[ \t]*)"
-    r"(?P<v>\"[^\"\n]*\"|'[^'\n]*'|[^\s,;\"'#]+(?=[ \t]*(?:,|#.*)?$))", re.I | re.M)
+# Wersja reguł maskowania: zmiana wymusza ponowne zindeksowanie (patrz Indeks), żeby stare
+# indeksy nie zachowały tekstu, który nowsza wersja filtra by zamaskowała.
+WERSJA_FILTRA = 2
+
+# Nazwa klucza KOŃCZY się słowem-kluczem (opcjonalnie z "_key"): password_field, token_count,
+# tokenizer czy secret_santa to zwykłe zmienne. max_tokens też nie (liczba mnoga).
+_NAZWA_SEKRETU = (r"(?<![\w.-])[\w.-]*?(?:password|passwd|has[lł]o|secret|sekret|token"
+                  r"|api[_-]?key|apikey|access[_-]?key)(?:[_-]?key)?(?![\w.-])")
+_NIE_SEKRET = frozenset("none true false null nil nan undefined str int float bool bytes "
+                        "list dict set tuple any object".split())
+# klucz = "tekst w cudzysłowie": literał napisowy, w dowolnym miejscu
+_SEKRET_ROWNA_SIE_CYTAT = re.compile(
+    "(?P<k>" + _NAZWA_SEKRETU + r"[\"']?[ \t]*=(?!=)[ \t]*)(?P<v>\"[^\"\n]+\"|'[^'\n]+')", re.I)
+# NAZWA=wartość: gołą wartość maskujemy tylko, gdy to cała linia (.env, ini), bez ( [ .
+_SEKRET_ROWNA_SIE_LINIA = re.compile(
+    r"^(?P<k>[ \t]*(?:export[ \t]+)?" + _NAZWA_SEKRETU + r"[ \t]*=(?!=)[ \t]*)"
+    r"(?P<v>[^\s()\[\].\"']+)[ \t]*$", re.I | re.M)
+# klucz: wartość. W cudzysłowie (JSON) gdziekolwiek; goła wartość tylko samotna w linii
+# (YAML, ini). Zdanie "Token: to jednostka" ma za dużo słów, więc proza zostaje nietknięta.
+_SEKRET_DWUKROPEK_CYTAT = re.compile(
+    "(?P<k>" + _NAZWA_SEKRETU + r"[\"']?[ \t]*:[ \t]*)(?P<v>\"[^\"\n]+\"|'[^'\n]+')", re.I)
+_SEKRET_DWUKROPEK_LINIA = re.compile(
+    r"^(?P<k>[ \t]*(?:-[ \t]+)?[\"']?" + _NAZWA_SEKRETU + r"[\"']?[ \t]*:[ \t]+)"
+    r"(?P<v>[^\s,;\"'#()\[\]]+)(?=[ \t]*(?:,|#.*)?$)", re.I | re.M)
+_HASLO_W_URL = re.compile(r"(?P<k>://[^\s:/@]+:)(?P<v>[^\s@/]+)(?=@)")
+_BEARER = re.compile(r"\bBearer\s+[\w.~+/-]{20,}")
 _KSZTALTY_TOKENOW = re.compile(
     r"(?<![\w-])(?:"
     r"sk-[A-Za-z0-9_-]{20,}"
     r"|gh[pousr]_[A-Za-z0-9]{30,}"
     r"|github_pat_[A-Za-z0-9_]{20,}"
+    r"|glpat-[\w-]{20,}"
+    r"|hf_[A-Za-z0-9]{30,}"
+    r"|AIza[\w-]{35}"
+    r"|[sr]k_(?:live|test)_\w{20,}"
     r"|AKIA[0-9A-Z]{16}"
     r"|xox[abpr]-[A-Za-z0-9-]{10,}"
     r"|eyJ[\w-]{5,}\.eyJ[\w-]{5,}\.[\w-]{5,}"
@@ -92,14 +110,32 @@ def maskuj_wrazliwe(tekst: str) -> tuple[str, dict[str, int]]:
         tekst = wzor.sub(zamien, tekst)
 
     def wartosc_sekretu(m: re.Match) -> str:
-        if m.group("v").strip("\"'") in ("[SEKRET]", "[KLUCZ]"):
-            return m.group()  # już zamaskowane
+        wartosc = m.group("v")
+        goly = wartosc.strip("\"'")
+        if goly in ("[SEKRET]", "[KLUCZ]") or goly.lower() in _NIE_SEKRET:
+            return m.group()  # już zamaskowane albo to nie wartość (None, True, str)
+        licznik["sekret"] = licznik.get("sekret", 0) + 1
+        return m.group("k") + "[SEKRET]"
+
+    def wartosc_linii(m: re.Match) -> str:
+        # Mała litera i same litery ("token = tokenizer") to prawie na pewno nazwa zmiennej;
+        # w pliku .env (NAZWA wielkimi literami) maskujemy każdą wartość.
+        nazwa = m.group("k").split("=")[0].strip().split()[-1]
+        if not nazwa.isupper() and m.group("v").isalpha():
+            return m.group()
+        return wartosc_sekretu(m)
+
+    def haslo_w_url(m: re.Match) -> str:
         licznik["sekret"] = licznik.get("sekret", 0) + 1
         return m.group("k") + "[SEKRET]"
 
     podmien(_PEM, "klucz", "[KLUCZ]")
-    tekst = _SEKRET_ROWNA_SIE.sub(wartosc_sekretu, tekst)
-    tekst = _SEKRET_DWUKROPEK.sub(wartosc_sekretu, tekst)
+    tekst = _HASLO_W_URL.sub(haslo_w_url, tekst)
+    tekst = _SEKRET_ROWNA_SIE_CYTAT.sub(wartosc_sekretu, tekst)
+    tekst = _SEKRET_ROWNA_SIE_LINIA.sub(wartosc_linii, tekst)
+    tekst = _SEKRET_DWUKROPEK_CYTAT.sub(wartosc_sekretu, tekst)
+    tekst = _SEKRET_DWUKROPEK_LINIA.sub(wartosc_sekretu, tekst)
+    podmien(_BEARER, "sekret", "Bearer [SEKRET]")
     podmien(_KSZTALTY_TOKENOW, "sekret", "[SEKRET]")
     podmien(_EMAIL, "email", "[EMAIL]")
     podmien(_IBAN, "iban", "[IBAN]")

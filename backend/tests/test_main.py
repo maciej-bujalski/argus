@@ -274,3 +274,25 @@ def test_ostrzezenie_o_pominietych_brak_gdy_nic_nie_pominieto():
 
     assert glowny.ostrzezenie_o_pominietych(Pominiete()) is None
     assert "2 bez dostępu" in glowny.ostrzezenie_o_pominietych(Pominiete(bez_dostepu=2))
+
+
+def test_podpowiedz_o_starych_plikach_indeksu(monkeypatch, tmp_path, capsys):
+    _podmien_uvicorn(monkeypatch)
+    (tmp_path / "indeks.sqlite").write_bytes(b"")
+    (tmp_path / "indeks-demo.sqlite").write_bytes(b"")
+
+    glowny.main(_hash(tmp_path))
+
+    out = capsys.readouterr().out
+    linie = [l for l in out.splitlines() if "indeks.sqlite" in l]
+    assert len(linie) == 1
+    assert "indeks-demo.sqlite" in linie[0] and "usunąć" in linie[0]
+    assert (tmp_path / "indeks.sqlite").exists()  # nic nie kasujemy
+
+
+def test_brak_podpowiedzi_bez_starych_plikow(monkeypatch, tmp_path, capsys):
+    _podmien_uvicorn(monkeypatch)
+
+    glowny.main(_hash(tmp_path))
+
+    assert "nieużywane" not in capsys.readouterr().out

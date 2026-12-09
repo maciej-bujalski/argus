@@ -144,3 +144,76 @@ def test_plik_znikajacy_podczas_skanu_jest_pomijany(tmp_path, monkeypatch):
 
     monkeypatch.setattr("argus.wiedza.skaner.os.lstat", lstat)
     assert _wzgledne(_ust(f)) == ["k/ok.md"]
+
+
+def test_pomija_wykluczenia_domyslne_sekretow(tmp_path):
+    f = tmp_path / "k"
+    _zapisz(f / "ok.md")
+    _zapisz(f / "credentials.json")
+    _zapisz(f / "credentials-prod.yaml")
+    _zapisz(f / "cert.pfx.md")  # tylko rozszerzenie .pfx jest wykluczone, ten plik zostaje
+    _zapisz(f / "cert.pfx")
+    _zapisz(f / "cert.p12")
+    _zapisz(f / "cert.pem")
+    _zapisz(f / ".ssh" / "config")
+    _zapisz(f / "dom" / ".ssh" / "notatka.md")
+    _zapisz(f / ".aws" / "config.toml")
+    _zapisz(f / ".netrc")
+    _zapisz(f / "projekt-service-account-1a2b.json")
+    _zapisz(f / "github_token.txt")
+    assert _wzgledne(_ust(f)) == ["k/cert.pfx.md", "k/ok.md"]
+
+
+def test_wzorzec_z_poczatkowym_ukosnikiem_dotyczy_korzenia(tmp_path):
+    f = tmp_path / "k"
+    _zapisz(f / "ok.md")
+    _zapisz(f / "prywatne" / "a.md")
+    _zapisz(f / "inne" / "prywatne" / "b.md")
+    _zapisz(f / "root.txt")
+    _zapisz(f / "inne" / "root.txt")
+    wynik = _wzgledne(_ust(f, ("/prywatne", "/*.txt")))
+    assert wynik == ["k/inne/prywatne/b.md", "k/inne/root.txt", "k/ok.md"]
+
+
+def test_wzorzec_z_poczatkowym_ukosnikiem_i_katalogiem(tmp_path):
+    f = tmp_path / "k"
+    _zapisz(f / "ok.md")
+    _zapisz(f / "praca" / "a.md")
+    _zapisz(f / "x" / "praca" / "b.md")
+    assert _wzgledne(_ust(f, ("/praca/",))) == ["k/ok.md", "k/x/praca/b.md"]
+
+
+def test_liczy_pominiete_duze_pliki(tmp_path, monkeypatch):
+    import argus.wiedza.skaner as skaner
+    from argus.wiedza.skaner import Pominiete
+
+    monkeypatch.setattr(skaner, "MAKS_ROZMIAR", 10)
+    f = tmp_path / "k"
+    _zapisz(f / "ok.md", "ok")
+    _zapisz(f / "duzy.md", "x" * 50)
+    _zapisz(f / "duzy.mp4", "x" * 50)  # nieznane rozszerzenie: nie liczymy
+    pominiete = Pominiete()
+
+    assert [p.wzgledna for p in skanuj(_ust(f), pominiete)] == ["k/ok.md"]
+    assert pominiete == Pominiete(duze=1, bez_dostepu=0)
+
+
+def test_liczy_pominiete_bez_uprawnien(tmp_path):
+    from argus.wiedza.skaner import Pominiete
+
+    f = tmp_path / "k"
+    _zapisz(f / "ok.md")
+    _zapisz(f / "zamkniety" / "a.md")
+    _zapisz(f / "zamkniety" / "b.md")
+    zamkniety = f / "zamkniety"
+    pominiete = Pominiete()
+    zamkniety.chmod(0o000)
+    try:
+        wynik = [p.wzgledna for p in skanuj(_ust(f), pominiete)]
+    finally:
+        zamkniety.chmod(0o755)
+
+    if os.geteuid() == 0:  # root czyta wszystko
+        return
+    assert wynik == ["k/ok.md"]
+    assert pominiete.bez_dostepu == 1

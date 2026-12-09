@@ -63,3 +63,29 @@ def test_wlasciciel_z_ustawien(tmp_path):
 
     assert wczytaj_ustawienia(plik).wlasciciel == "Jan Kowalski"
     assert wczytaj_ustawienia(tmp_path / "brak.toml").wlasciciel == "Właściciel"
+
+
+def test_dwa_foldery_o_tej_samej_nazwie_sa_odrzucone(tmp_path):
+    plik = tmp_path / "ustawienia.toml"
+    plik.write_text(
+        '[[folder]]\nsciezka = "~/a/docs"\nobszar = "wiedza"\n'
+        '[[folder]]\nsciezka = "~/b/docs"\nobszar = "projekty"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError) as e:
+        wczytaj_ustawienia(plik)
+    komunikat = str(e.value)
+    assert str(Path.home() / "a" / "docs") in komunikat
+    assert str(Path.home() / "b" / "docs") in komunikat
+    assert "docs" in komunikat
+
+
+def test_ta_sama_nazwa_folderu_bez_wzgledu_na_wielkosc_liter(tmp_path):
+    plik = tmp_path / "ustawienia.toml"
+    plik.write_text(
+        '[[folder]]\nsciezka = "/x/Docs"\nobszar = "wiedza"\n'
+        '[[folder]]\nsciezka = "/y/docs"\nobszar = "wiedza"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError):
+        wczytaj_ustawienia(plik)

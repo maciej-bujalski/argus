@@ -18,6 +18,16 @@ ROZSZERZENIA = {
 MAKS_ROZMIAR = 5 * 1024 * 1024  # 5 MB
 
 
+@dataclass
+class Pominiete:
+    """Pliki o znanym rozszerzeniu, których skaner nie wziął z powodów innych niż wykluczenia.
+
+    Dowiązania symboliczne pomijamy po cichu (to świadoma decyzja o prywatności).
+    """
+    duze: int = 0         # powyżej MAKS_ROZMIAR
+    bez_dostepu: int = 0  # brak uprawnień (plik albo katalog) lub plik zniknął w trakcie skanu
+
+
 @dataclass(frozen=True)
 class Plik:
     sciezka: Path
@@ -56,13 +66,19 @@ def _wykluczony(wzgledna: str, wzorce: tuple[str, ...], prefiks: str = "") -> bo
 
     Wzorzec bez "/" pasuje do dowolnego składnika ścieżki; zakończony "/" oznacza katalog
     (jak bez niego). Wzorzec ze "/" pasuje do ścieżki względem folderu albo z jego nazwą.
+    Wzorzec zaczynający się od "/" jest zakotwiczony w korzeniu folderu (pasuje do ścieżki
+    od początku, albo do jej katalogu nadrzędnego), więc "/praca" nie dotyczy "x/praca".
     """
     pelna = f"{prefiks}/{wzgledna}".lower() if prefiks else wzgledna.lower()
     rel = wzgledna.lower()
     skladniki = rel.split("/")
     for wzorzec in wzorce:
         w = wzorzec.lower().rstrip("/")
-        if "/" in w:
+        if w.startswith("/"):
+            rx = _regex_wzorca(w.lstrip("/"))
+            if any(rx.match("/".join(skladniki[:i])) for i in range(1, len(skladniki) + 1)):
+                return True
+        elif "/" in w:
             rx = _regex_wzorca(w)
             if rx.match(rel) or rx.match(pelna):
                 return True
@@ -71,11 +87,15 @@ def _wykluczony(wzgledna: str, wzorce: tuple[str, ...], prefiks: str = "") -> bo
     return False
 
 
-def _pliki_folderu(folder: FolderSwiata, wzorce: tuple[str, ...]) -> Iterator[Plik]:
+def _pliki_folderu(folder: FolderSwiata, wzorce: tuple[str, ...], pominiete: Pominiete) -> Iterator[Plik]:
     korzen = folder.sciezka.resolve()
     if not korzen.is_dir():
         return
-    for katalog, podkatalogi, nazwy in os.walk(korzen):
+
+    def blad_katalogu(_: OSError) -> None:
+        pominiete.bez_dostepu += 1
+
+    for katalog, podkatalogi, nazwy in os.walk(korzen, onerror=blad_katalogu):
         # Dowiązania symboliczne (pliki i katalogi) pomijamy w całości: mogłyby
         # obejść wykluczenia (notatka.md -> .env). Przycinamy też wykluczone katalogi.
         podkatalogi[:] = sorted(
@@ -92,8 +112,12 @@ def _pliki_folderu(folder: FolderSwiata, wzorce: tuple[str, ...]) -> Iterator[Pl
             try:
                 stat = os.lstat(sciezka)  # lstat: nie podążamy za dowiązaniem
             except OSError:
-                continue  # plik zniknął lub brak dostępu
-            if S_ISLNK(stat.st_mode) or stat.st_size > MAKS_ROZMIAR:
+                pominiete.bez_dostepu += 1  # plik zniknął lub brak dostępu
+                continue
+            if S_ISLNK(stat.st_mode):
+                continue
+            if stat.st_size > MAKS_ROZMIAR:
+                pominiete.duze += 1
                 continue
             yield Plik(
                 sciezka=sciezka,
@@ -104,8 +128,13 @@ def _pliki_folderu(folder: FolderSwiata, wzorce: tuple[str, ...]) -> Iterator[Pl
             )
 
 
-def skanuj(ustawienia: Ustawienia) -> Iterator[Plik]:
-    """Pliki ze wszystkich folderów świata, posortowane po ścieżce względnej."""
+def skanuj(ustawienia: Ustawienia, pominiete: Pominiete | None = None) -> Iterator[Plik]:
+    """Pliki ze wszystkich folderów świata, posortowane po ścieżce względnej.
+
+    Opcjonalny `pominiete` dostaje liczniki plików pominiętych z powodu rozmiaru lub braku dostępu
+    (pełne po wyczerpaniu iteratora).
+    """
     wzorce = WYKLUCZENIA_DOMYSLNE + ustawienia.wykluczenia
-    pliki = [p for f in ustawienia.foldery for p in _pliki_folderu(f, wzorce)]
+    pominiete = pominiete if pominiete is not None else Pominiete()
+    pliki = [p for f in ustawienia.foldery for p in _pliki_folderu(f, wzorce, pominiete)]
     yield from sorted(pliki, key=lambda p: p.wzgledna)

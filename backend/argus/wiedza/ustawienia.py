@@ -18,6 +18,13 @@ WYKLUCZENIA_DOMYSLNE: tuple[str, ...] = (
     "*.key",
     "*.pem",
     "*.p12",
+    "*.pfx",
+    "credentials*",
+    ".ssh",
+    ".aws",
+    ".netrc",
+    "*service-account*",
+    "*token*",
     "id_rsa*",
     "*secret*",
     "*hasl*",
@@ -63,7 +70,17 @@ def wczytaj_ustawienia(plik: Path) -> Ustawienia:
             )
         if not isinstance(wpis.get("sciezka"), str) or not wpis["sciezka"]:
             raise ValueError("Folder w ustawieniach nie ma pola 'sciezka' (tekst)")
-        foldery.append(FolderSwiata(Path(wpis["sciezka"]).expanduser(), obszar))
+        sciezka = Path(wpis["sciezka"]).expanduser()
+        # Nazwa folderu jest prefiksem ścieżek w indeksie, więc musi być unikalna
+        # (macOS nie rozróżnia wielkości liter, stąd .lower()).
+        inny = next((f for f in foldery if f.sciezka.name.lower() == sciezka.name.lower()), None)
+        if inny is not None:
+            raise ValueError(
+                f"Dwa foldery mają tę samą nazwę {sciezka.name!r}: {inny.sciezka} i {sciezka}. "
+                "Nazwa folderu jest prefiksem w indeksie, więc zmień nazwę jednego z nich "
+                "albo wskaż podfoldery o różnych nazwach."
+            )
+        foldery.append(FolderSwiata(sciezka, obszar))
     wykluczenia = dane.get("wykluczenia", [])
     if not isinstance(wykluczenia, list) or not all(isinstance(w, str) for w in wykluczenia):
         raise ValueError("Pole 'wykluczenia' musi być listą tekstów")

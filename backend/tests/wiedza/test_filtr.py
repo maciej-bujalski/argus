@@ -1,3 +1,5 @@
+import pytest
+
 from argus.wiedza.filtr import maskuj_wrazliwe
 
 PESEL_OK = "44051401359"  # poprawna suma kontrolna
@@ -94,3 +96,90 @@ def test_email_z_plusem_i_subdomena():
 def test_pesel_w_dluzszym_ciagu_zostaje():
     wejscie = f"1{PESEL_OK}2"
     assert maskuj_wrazliwe(wejscie)[0] == wejscie
+
+
+# --- sekrety w treści ---
+
+def test_blok_klucza_prywatnego_pem():
+    pem = ("-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\nabcdEFGH1234\n"
+           "-----END PRIVATE KEY-----")
+    tekst, licznik = maskuj_wrazliwe(f'{{"private_key": "x"}}\nprzed\n{pem}\npo')
+    assert "MIIEvQ" not in tekst and "BEGIN" not in tekst
+    assert "przed\n[KLUCZ]\npo" in tekst
+    assert licznik["klucz"] == 1
+
+
+def test_pem_rsa_i_ucieta_koncowka():
+    tekst, licznik = maskuj_wrazliwe("a\n-----BEGIN RSA PRIVATE KEY-----\nAAAA\nBBBB")
+    assert tekst == "a\n[KLUCZ]"
+    assert licznik["klucz"] == 1
+
+
+def test_klucz_wartosc_zachowuje_klucz_i_maskuje_wartosc():
+    tekst, licznik = maskuj_wrazliwe('API_KEY = "abc123xyz"\npassword: hunter2\nDB_PASSWD=tajne')
+    assert tekst == 'API_KEY = [SEKRET]\npassword: [SEKRET]\nDB_PASSWD=[SEKRET]'
+    assert licznik["sekret"] == 3
+
+
+@pytest.mark.parametrize("wejscie, oczekiwane", [
+    ('"hasło": "mojetajne"', '"hasło": [SEKRET]'),
+    ("Hasło: tajne123", "Hasło: [SEKRET]"),
+    ("secret_token = 'abc'", "secret_token = [SEKRET]"),
+    ("access_key: AKIDEXAMPLE", "access_key: [SEKRET]"),
+    ("  password: swiatlo  # komentarz", "  password: [SEKRET]  # komentarz"),
+])
+def test_klucz_wartosc_warianty(wejscie, oczekiwane):
+    tekst, _ = maskuj_wrazliwe(wejscie)
+    assert tekst == oczekiwane
+
+
+@pytest.mark.parametrize("zdanie", [
+    "Token to najmniejsza jednostka tekstu w przetwarzaniu języka naturalnego.",
+    "Token: to jednostka tekstu, na którą model dzieli zdanie.",
+    "Model ma limit 8192 tokenów, a max_tokens = 800 ogranicza odpowiedź.",
+    "Zapomniałem hasła do routera, trzeba je zresetować.",
+    "Sekret udanego sosu to dobry bulion.",
+    "Zasada: password manager zamiast kartki.",
+    "if token == inny: return",
+])
+def test_zwykla_proza_i_kod_nie_sa_maskowane(zdanie):
+    tekst, licznik = maskuj_wrazliwe(zdanie)
+    assert tekst == zdanie
+    assert not licznik
+
+
+@pytest.mark.parametrize("sekret", [
+    "sk-proj-abcdEFGH1234567890abcdEFGH1234",
+    "sk-ant-api03-abcdEFGH1234567890_abcdEFGH",
+    "ghp_" + "a1B2c3D4e5" * 4,
+    "github_pat_11ABCDEFG0abcdefghijkl_mnopqrstuvwxyz",
+    "AKIAIOSFODNN7EXAMPLE",
+    "xoxb-1234567890-abcdefghij",
+    "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.abc_DEF-123",
+])
+def test_znane_ksztalty_tokenow(sekret):
+    tekst, licznik = maskuj_wrazliwe(f"wklejone {sekret} koniec")
+    assert tekst == "wklejone [SEKRET] koniec"
+    assert licznik["sekret"] == 1
+
+
+def test_podobne_ale_krotkie_ciagi_zostaja():
+    zdanie = "sk-learn, skrót sk-1 i AKIA to tylko napisy; eyJ to początek base64"
+    tekst, licznik = maskuj_wrazliwe(zdanie)
+    assert tekst == zdanie and not licznik
+
+
+# --- IBAN z nietypowymi odstępami ---
+
+@pytest.mark.parametrize("zapis", [
+    "PL61 1090 1014 0000 0712 1981 2874",
+    "PL61 1090 1014 0000 0712 1981 2874",
+    "PL61 1090 1014 0000 0712 1981 2874",
+    "PL61-1090-1014-0000-0712-1981-2874",
+    "61-1090-1014-0000-0712-1981-2874",
+    "61 1090 1014 0000 0712 1981 2874",
+])
+def test_iban_z_nbsp_cienka_spacja_i_myslnikami(zapis):
+    tekst, licznik = maskuj_wrazliwe(f"konto {zapis} ok")
+    assert tekst == "konto [IBAN] ok"
+    assert licznik["iban"] == 1

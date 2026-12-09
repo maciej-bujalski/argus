@@ -11,7 +11,8 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -50,6 +51,20 @@ def utworz_aplikacje(
     app = FastAPI(title="A.R.G.U.S")
     # Ochrona przed DNS rebindingiem: obca nazwa w nagłówku Host dostaje 400
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(HOSTY_LOKALNE))
+
+    @app.middleware("http")
+    async def tylko_swoje_strony(request: Request, call_next):
+        """Odpowiedzi /api/* nie dla obcych stron (np. <script src=...> zdradza, czy ścieżka jest w indeksie).
+
+        Zapytania bez Origin (curl, ten sam adres) i z Sec-Fetch-Site same-origin/same-site/none
+        przechodzą, w tym HUD przez proxy Vite.
+        """
+        if request.url.path.startswith("/api/") and (
+            request.headers.get("sec-fetch-site") == "cross-site"
+            or not origin_dozwolony(request.headers.get("origin"))
+        ):
+            return JSONResponse({"detail": "Obce pochodzenie zapytania"}, status_code=403)
+        return await call_next(request)
 
     @app.get("/api/zdrowie")
     def zdrowie():

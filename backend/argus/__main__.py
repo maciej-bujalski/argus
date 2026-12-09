@@ -2,6 +2,7 @@
 [--demo|--no-demo] [--embedder hash|st] [--katalog ~/.argus]."""
 
 import argparse
+import re
 import time
 import tomllib
 from collections.abc import Callable
@@ -14,7 +15,7 @@ from argus.serwer import utworz_aplikacje
 from argus.swiat import Swiat
 from argus.wiedza.embeddingi import Embedder, EmbedderHash, EmbedderST
 from argus.wiedza.indeks import Indeks
-from argus.wiedza.skaner import skanuj
+from argus.wiedza.skaner import MAKS_ROZMIAR, Pominiete, skanuj
 from argus.wiedza.swiat_indeksu import swiat_z_indeksu
 from argus.wiedza.szukaj import PROG_WEKTOR, Wyszukiwarka, tryb_dla_embeddera
 from argus.wiedza.ustawienia import Ustawienia, wczytaj_ustawienia
@@ -97,6 +98,16 @@ def wybierz_embedder(nazwa: str, model: str) -> Embedder:
         return EmbedderHash()
 
 
+def ostrzezenie_o_pominietych(p: Pominiete) -> str | None:
+    """Linia dla użytkownika o plikach, których nie ma w indeksie przez rozmiar albo uprawnienia."""
+    czesci = []
+    if p.duze:
+        czesci.append(f"{p.duze} za dużych (powyżej {MAKS_ROZMIAR // (1024 * 1024)} MB)")
+    if p.bez_dostepu:
+        czesci.append(f"{p.bez_dostepu} bez dostępu (brak uprawnień lub plik zniknął)")
+    return f"Ostrzeżenie: pominięto pliki: {', '.join(czesci)}." if czesci else None
+
+
 def zindeksuj_swiat(
     ustawienia: Ustawienia, plik_indeksu: Path, embedder: Embedder
 ) -> tuple[Swiat, Wyszukiwarka]:
@@ -104,12 +115,17 @@ def zindeksuj_swiat(
     plik_indeksu.parent.mkdir(parents=True, exist_ok=True)
     indeks = Indeks(plik_indeksu)
     start = time.monotonic()
-    stat = indeks.zindeksuj(skanuj(ustawienia), embedder)
+    pominiete = Pominiete()
+    stat = indeks.zindeksuj(skanuj(ustawienia, pominiete), embedder)
+    czas = f"{time.monotonic() - start:.1f}".replace(".", ",")
     print(
         f"Zindeksowano: {stat.nowe} nowych, {stat.zmienione} zmienionych, {stat.usuniete} usuniętych, "
         f"{stat.bez_zmian} bez zmian ({indeks.liczba_plikow()} plików, "
-        f"{indeks.liczba_fragmentow()} fragmentów, {time.monotonic() - start:.1f} s)."
+        f"{indeks.liczba_fragmentow()} fragmentów, {czas} s)."
     )
+    ostrzezenie = ostrzezenie_o_pominietych(pominiete)
+    if ostrzezenie:
+        print(ostrzezenie)
     for blad in stat.bledy:
         print(f"Pominięto: {blad}")
     if stat.maski:
@@ -117,10 +133,15 @@ def zindeksuj_swiat(
     return swiat_z_indeksu(indeks, ustawienia.wlasciciel), Wyszukiwarka(indeks, embedder, tryb_dla_embeddera(embedder))
 
 
+def nazwa_pliku_indeksu(demo: bool, embedder: Embedder) -> str:
+    """Osobny plik na każdy embedder: awaryjny hash nie nadpisze indeksu modelu (a ten zostaje na kolejny start)."""
+    slug = re.sub(r"[^a-z0-9]+", "-", embedder.nazwa.lower()).strip("-") or "model"
+    return f"indeks-{'demo-' if demo else ''}{slug}.sqlite"
+
+
 def przygotuj_swiat(args: argparse.Namespace) -> tuple[Swiat, Wyszukiwarka | None]:
     if args.demo:
         ustawienia = replace(ustawienia_demo(), wlasciciel=WLASCICIEL_DEMO)
-        plik_indeksu = args.katalog / "indeks-demo.sqlite"
     else:
         plik = args.katalog / "ustawienia.toml"
         try:
@@ -128,13 +149,13 @@ def przygotuj_swiat(args: argparse.Namespace) -> tuple[Swiat, Wyszukiwarka | Non
         except (ValueError, tomllib.TOMLDecodeError, OSError) as blad:
             print(f"Błąd w pliku ustawień {plik}: {blad}")
             raise SystemExit(2) from None
-        plik_indeksu = args.katalog / "indeks.sqlite"
         if not ustawienia.foldery:
             print(
                 f"Brak folderów w {args.katalog / 'ustawienia.toml'}: świat jest pusty. "
                 "Dodaj sekcje [[folder]] (sciezka, obszar), żeby ARGUS poznał Twoje dokumenty."
             )
     embedder = wybierz_embedder(args.embedder, ustawienia.model)
+    plik_indeksu = args.katalog / nazwa_pliku_indeksu(args.demo, embedder)
     try:
         return zindeksuj_swiat(ustawienia, plik_indeksu, embedder)
     except Exception as blad:  # noqa: BLE001 - bez indeksu nadal da się porozmawiać

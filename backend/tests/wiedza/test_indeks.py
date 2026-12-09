@@ -248,3 +248,37 @@ def test_sklej_krotka_zakladka_i_brak_zakladki():
     assert _sklej("Pierwszy akapit kończy się tak.", "tak. Drugi akapit.") == \
         "Pierwszy akapit kończy się tak.\n\nDrugi akapit."
     assert _sklej("Koniec A.", "Zupełnie nowa sekcja.") == "Koniec A.\n\nZupełnie nowa sekcja."
+
+
+def test_plik_ktory_przestal_sie_czytac_nie_zostawia_starego_tekstu(tmp_path, monkeypatch):
+    import argus.wiedza.indeks as modul
+
+    ind = baza(tmp_path)
+    p = plik(tmp_path, "a.md", "Stary sekretny akapit o zielonym rowerze.")
+    ind.zindeksuj([p], EmbedderHash())
+    assert ind._fts_liczba("rowerze") == 1
+    p.sciezka.write_text("Nowa treść, której nie da się wyciągnąć.", encoding="utf-8")
+
+    def zly(sciezka):
+        raise BladEkstrakcji("a.md: uszkodzony")
+
+    monkeypatch.setattr(modul, "wyciagnij_tekst", zly)
+    s = ind.zindeksuj([p], EmbedderHash())
+
+    assert s.bledy == ["a.md: uszkodzony"]
+    assert ind._fts_liczba("rowerze") == 0
+    assert ind.liczba_fragmentow() == 0
+    assert ind.tekst_pliku("folder/a.md") is None
+    assert ind.wektory()[0].shape[0] == 0
+
+
+def test_plik_ktorego_nie_da_sie_otworzyc_tez_znika_z_indeksu(tmp_path):
+    ind = baza(tmp_path)
+    p = plik(tmp_path, "a.md", "Tekst do zapomnienia.")
+    ind.zindeksuj([p], EmbedderHash())
+    p.sciezka.unlink()
+
+    s = ind.zindeksuj([p], EmbedderHash())  # plik jest jeszcze na liście skanera, ale znikł z dysku
+
+    assert len(s.bledy) == 1
+    assert ind.liczba_plikow() == 0 and ind.liczba_fragmentow() == 0

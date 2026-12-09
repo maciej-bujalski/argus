@@ -138,6 +138,7 @@ class Indeks:
                 dane = plik.sciezka.read_bytes()
             except OSError as blad:
                 stat.bledy.append(f"{plik.wzgledna}: {blad}")
+                self._zapomnij(istniejace, plik.wzgledna, stat)
                 continue
             sha = hashlib.sha256(dane).hexdigest()
             stary = istniejace.get(plik.wzgledna)
@@ -154,6 +155,7 @@ class Indeks:
                 tekst = wyciagnij_tekst(plik.sciezka)
             except BladEkstrakcji as blad:
                 stat.bledy.append(str(blad))
+                self._zapomnij(istniejace, plik.wzgledna, stat)
                 continue
             tekst, maski = maskuj_wrazliwe(tekst)
             kod = plik.sciezka.suffix.lower() in _KOD
@@ -186,14 +188,26 @@ class Indeks:
             for k, v in maski.items():
                 stat.maski[k] = stat.maski.get(k, 0) + v
 
-        for wzgledna, (plik_id, _) in istniejace.items():
+        for wzgledna in list(istniejace):
             if wzgledna not in obecne:
-                with self._polacz:
-                    self._usun_plik(plik_id)
-                    self._polacz.execute("DELETE FROM pliki WHERE id=?", (plik_id,))
-                stat.usuniete += 1
-                self._cache = None
+                self._zapomnij(istniejace, wzgledna, stat)
         return stat
+
+    def _zapomnij(self, istniejace: dict[str, tuple[int, str]], wzgledna: str,
+                  stat: StatystykaIndeksacji) -> None:
+        """Usuwa plik z indeksu (fragmenty i wiersz), jeśli w nim był.
+
+        Dotyczy plików zniknętych ze skanu i takich, których nie da się już odczytać:
+        stary tekst, który ktoś mógł właśnie usunąć z dokumentu, nie może być dalej serwowany.
+        """
+        stary = istniejace.pop(wzgledna, None)
+        if stary is None:
+            return
+        with self._polacz:
+            self._usun_plik(stary[0])
+            self._polacz.execute("DELETE FROM pliki WHERE id=?", (stary[0],))
+        stat.usuniete += 1
+        self._cache = None
 
     # --- odczyt ---
     def wektory(self) -> tuple[np.ndarray, list[int]]:

@@ -276,3 +276,35 @@ def test_zrodlo_bez_path_traversal(tmp_path, sciezka):
 
 def test_zrodlo_bez_indeksu_404():
     assert _klient().get("/api/zrodlo", params={"sciezka": "a.md"}).status_code == 404
+
+
+# --- ochrona /api przed obcymi stronami ---
+
+@pytest.mark.parametrize("sciezka", ["/api/zdrowie", "/api/swiat", "/api/zrodlo?sciezka=a.md"])
+def test_api_odrzuca_zapytanie_cross_site(sciezka):
+    r = _klient().get(sciezka, headers={"Sec-Fetch-Site": "cross-site"})
+    assert r.status_code == 403
+
+
+@pytest.mark.parametrize("origin", ["https://zla-strona.example", "null", "http://localhost.zla.example"])
+def test_api_odrzuca_obcy_origin(origin):
+    assert _klient().get("/api/swiat", headers={"Origin": origin}).status_code == 403
+
+
+def test_api_odrzuca_obcy_origin_takze_dla_zrodla(tmp_path):
+    klient = _klient_z_indeksem(tmp_path)
+    r = klient.get("/api/zrodlo", params={"sciezka": "Notatki/n.md"},
+                   headers={"Origin": "https://zla-strona.example"})
+    assert r.status_code == 403  # a nie 200/404, które zdradzałyby, czy ścieżka jest w indeksie
+
+
+@pytest.mark.parametrize("naglowki", [
+    {},                                                            # curl, skrypty
+    {"Sec-Fetch-Site": "same-origin"},                             # HUD z tego samego serwera i proxy Vite
+    {"Sec-Fetch-Site": "same-site"},
+    {"Sec-Fetch-Site": "none"},                                    # wpisany ręcznie adres
+    {"Origin": "http://localhost:5180", "Sec-Fetch-Site": "same-origin"},
+    {"Origin": "http://127.0.0.1:8765"},
+])
+def test_api_przepuszcza_lokalne_zapytania(naglowki):
+    assert _klient().get("/api/swiat", headers=naglowki).status_code == 200

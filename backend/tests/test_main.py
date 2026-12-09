@@ -1,3 +1,4 @@
+import re
 import sqlite3
 from pathlib import Path
 
@@ -56,7 +57,7 @@ def test_demo_indeksuje_korpus_do_katalogu(monkeypatch, tmp_path, capsys):
 
     glowny.main(_hash(tmp_path))
 
-    assert (tmp_path / "indeks-demo.sqlite").exists()
+    assert (tmp_path / "indeks-demo-hash-256.sqlite").exists()
     out = capsys.readouterr().out
     assert "Zindeksowano" in out
     (app, _), = wywolania
@@ -92,7 +93,7 @@ def test_no_demo_z_folderem_i_wlascicielem(monkeypatch, tmp_path):
 
     glowny.main(_hash(tmp_path, "--no-demo"))
 
-    assert (tmp_path / "indeks.sqlite").exists()
+    assert (tmp_path / "indeks-hash-256.sqlite").exists()
     from fastapi.testclient import TestClient
 
     swiat = TestClient(wywolania[0][0], base_url="http://localhost").get("/api/swiat").json()
@@ -207,3 +208,69 @@ def test_ostrzezenia_o_modelu(capsys, monkeypatch):
     monkeypatch.setattr(glowny, "model_w_cache", lambda model: True)
     glowny.ostrzezenia_o_modelu("BAAI/bge-m3")
     assert capsys.readouterr().out == ""
+
+
+def test_nazwa_pliku_indeksu_zalezy_od_embeddera():
+    from argus.wiedza.embeddingi import EmbedderHash, EmbedderST
+
+    assert glowny.nazwa_pliku_indeksu(True, EmbedderST("BAAI/bge-m3")) == "indeks-demo-baai-bge-m3.sqlite"
+    assert glowny.nazwa_pliku_indeksu(False, EmbedderST("BAAI/bge-m3")) == "indeks-baai-bge-m3.sqlite"
+    assert glowny.nazwa_pliku_indeksu(False, EmbedderHash()) == "indeks-hash-256.sqlite"
+
+
+def test_awaryjny_hash_nie_kasuje_indeksu_modelu(monkeypatch, tmp_path):
+    from argus.wiedza.embeddingi import EmbedderHash
+    from argus.wiedza.indeks import Indeks
+
+    class Model(EmbedderHash):
+        def __init__(self):
+            super().__init__(64)
+            self.nazwa = "BAAI/bge-m3"
+
+    _podmien_uvicorn(monkeypatch)
+    monkeypatch.setattr(glowny, "wybierz_embedder", lambda nazwa, model: Model())
+    glowny.main(_hash(tmp_path))  # start z "modelem"
+    plik_modelu = tmp_path / "indeks-demo-baai-bge-m3.sqlite"
+    przed = Indeks(plik_modelu).liczba_fragmentow()
+    assert przed > 0
+
+    monkeypatch.undo()
+    _podmien_uvicorn(monkeypatch)
+    glowny.main(_hash(tmp_path))  # start z awaryjnym hashem
+
+    assert (tmp_path / "indeks-demo-hash-256.sqlite").exists()
+    assert Indeks(plik_modelu).liczba_fragmentow() == przed
+
+
+def test_czas_indeksowania_z_przecinkiem(monkeypatch, tmp_path, capsys):
+    _podmien_uvicorn(monkeypatch)
+
+    glowny.main(_hash(tmp_path))
+
+    linia = next(l for l in capsys.readouterr().out.splitlines() if l.startswith("Zindeksowano"))
+    assert re.search(r"\d+,\d s\)\.$", linia)
+
+
+def test_ostrzezenie_o_pominietych_plikach(monkeypatch, tmp_path, capsys):
+    import argus.wiedza.skaner as skaner
+
+    monkeypatch.setattr(skaner, "MAKS_ROZMIAR", 10)
+    moje = tmp_path / "moje"
+    moje.mkdir()
+    (moje / "male.md").write_text("ok", encoding="utf-8")
+    (moje / "duze.md").write_text("x" * 50, encoding="utf-8")
+    (tmp_path / "ustawienia.toml").write_text(
+        f'[[folder]]\nsciezka = "{moje}"\nobszar = "wiedza"\n', encoding="utf-8")
+    _podmien_uvicorn(monkeypatch)
+
+    glowny.main(_hash(tmp_path, "--no-demo"))
+
+    out = capsys.readouterr().out
+    assert "Ostrzeżenie: pominięto pliki: 1 za dużych" in out
+
+
+def test_ostrzezenie_o_pominietych_brak_gdy_nic_nie_pominieto():
+    from argus.wiedza.skaner import Pominiete
+
+    assert glowny.ostrzezenie_o_pominietych(Pominiete()) is None
+    assert "2 bez dostępu" in glowny.ostrzezenie_o_pominietych(Pominiete(bez_dostepu=2))

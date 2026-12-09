@@ -10,37 +10,37 @@ Data: 2026-12-09. Wygenerowano poleceniem `make ocena` (`python -m argus.wiedza.
 
 ## Wszystkie warianty
 
-recall@k i MRR liczone na plikach (fragmenty tego samego pliku zajmują jedną pozycję), tylko dla pytań z odpowiedzią. `spoza` = odsetek pytań spoza korpusu, dla których `trafne` zwróciło pustą listę (im więcej, tym lepiej). `odrzucone` = odsetek pytań z odpowiedzią, dla których `trafne` też zwróciło pustą listę (im mniej, tym lepiej). Dla embeddera `hash` tryby wektorowy i hybrydowy to tylko punkt odniesienia. Czas indeksacji pierwszego rozmiaru każdego modelu zawiera jego jednorazowe ładowanie.
+recall@k i MRR liczone na plikach (fragmenty tego samego pliku zajmują jedną pozycję), tylko dla pytań z odpowiedzią. Dla embeddera `hash` tryby wektorowy i hybrydowy to tylko punkt odniesienia. Trzy tryby tego samego embeddera i rozmiaru korzystają z tego samego indeksu, więc fragmenty i czas indeksacji są w nich identyczne (ten sam indeks); czas pierwszego rozmiaru każdego modelu zawiera jego jednorazowe ładowanie.
 
-| Embedder | Rozmiar | Tryb | recall@1 | recall@3 | recall@5 | MRR | spoza | odrzucone | Fragmenty | Indeksacja [s] |
-|---|---|---|---|---|---|---|---|---|---|---|
-| hash-256 | 400 | bm25 | 0,571 | 0,657 | 0,714 | 0,632 | 0,000 | 0,000 | 259 | 0,1 |
-| hash-256 | 400 | wektor | 0,186 | 0,500 | 0,614 | 0,377 | 0,000 | 0,000 | 259 | 0,1 |
-| hash-256 | 400 | hybryda | 0,486 | 0,657 | 0,743 | 0,590 | 0,000 | 0,000 | 259 | 0,1 |
-| hash-256 | 800 | bm25 | 0,514 | 0,686 | 0,743 | 0,617 | 0,000 | 0,000 | 208 | 0,0 |
-| hash-256 | 800 | wektor | 0,214 | 0,500 | 0,557 | 0,382 | 0,000 | 0,000 | 208 | 0,0 |
-| hash-256 | 800 | hybryda | 0,457 | 0,643 | 0,729 | 0,572 | 0,000 | 0,000 | 208 | 0,0 |
-| hash-256 | 1200 | bm25 | 0,514 | 0,714 | 0,771 | 0,619 | 0,000 | 0,000 | 202 | 0,0 |
-| hash-256 | 1200 | wektor | 0,186 | 0,500 | 0,557 | 0,368 | 0,000 | 0,000 | 202 | 0,0 |
-| hash-256 | 1200 | hybryda | 0,457 | 0,671 | 0,700 | 0,571 | 0,000 | 0,000 | 202 | 0,0 |
-| intfloat/multilingual-e5-small | 400 | bm25 | 0,571 | 0,657 | 0,714 | 0,632 | 0,400 | 0,000 | 259 | 10,4 |
-| intfloat/multilingual-e5-small | 400 | wektor | 0,586 | 0,829 | 0,857 | 0,727 | 0,400 | 0,000 | 259 | 10,4 |
-| intfloat/multilingual-e5-small | 400 | hybryda | 0,600 | 0,829 | 0,857 | 0,724 | 0,400 | 0,000 | 259 | 10,4 |
-| intfloat/multilingual-e5-small | 800 | bm25 | 0,514 | 0,686 | 0,743 | 0,617 | 0,400 | 0,000 | 208 | 0,6 |
-| intfloat/multilingual-e5-small | 800 | wektor | 0,643 | 0,829 | 0,886 | 0,758 | 0,400 | 0,000 | 208 | 0,6 |
-| intfloat/multilingual-e5-small | 800 | hybryda | 0,600 | 0,829 | 0,857 | 0,720 | 0,400 | 0,000 | 208 | 0,6 |
-| intfloat/multilingual-e5-small | 1200 | bm25 | 0,514 | 0,714 | 0,771 | 0,619 | 0,400 | 0,000 | 202 | 0,6 |
-| intfloat/multilingual-e5-small | 1200 | wektor | 0,586 | 0,800 | 0,829 | 0,724 | 0,400 | 0,000 | 202 | 0,6 |
-| intfloat/multilingual-e5-small | 1200 | hybryda | 0,600 | 0,800 | 0,829 | 0,720 | 0,400 | 0,000 | 202 | 0,6 |
-| BAAI/bge-m3 | 400 | bm25 | 0,571 | 0,657 | 0,714 | 0,632 | 1,000 | 0,029 | 259 | 7,9 |
-| BAAI/bge-m3 | 400 | wektor | 0,771 | 0,957 | 0,986 | 0,860 | 1,000 | 0,029 | 259 | 7,9 |
-| BAAI/bge-m3 | 400 | hybryda | 0,714 | 0,857 | 0,971 | 0,808 | 1,000 | 0,029 | 259 | 7,9 |
-| BAAI/bge-m3 | 800 | bm25 | 0,514 | 0,686 | 0,743 | 0,617 | 1,000 | 0,029 | 208 | 4,3 |
-| BAAI/bge-m3 | 800 | wektor | 0,800 | 0,957 | 0,986 | 0,869 | 1,000 | 0,029 | 208 | 4,3 |
-| BAAI/bge-m3 | 800 | hybryda | 0,657 | 0,857 | 0,943 | 0,775 | 1,000 | 0,029 | 208 | 4,3 |
-| BAAI/bge-m3 | 1200 | bm25 | 0,514 | 0,714 | 0,771 | 0,619 | 1,000 | 0,029 | 202 | 4,3 |
-| BAAI/bge-m3 | 1200 | wektor | 0,714 | 0,957 | 1,000 | 0,826 | 1,000 | 0,029 | 202 | 4,3 |
-| BAAI/bge-m3 | 1200 | hybryda | 0,686 | 0,857 | 0,943 | 0,785 | 1,000 | 0,029 | 202 | 4,3 |
+| Embedder | Rozmiar | Tryb | recall@1 | recall@3 | recall@5 | MRR | Fragmenty | Indeksacja [s] |
+|---|---|---|---|---|---|---|---|---|
+| hash-256 | 400 | bm25 | 0,571 | 0,657 | 0,714 | 0,632 | 259 | 0,1 |
+| hash-256 | 400 | wektor | 0,186 | 0,500 | 0,614 | 0,377 | 259 | 0,1 |
+| hash-256 | 400 | hybryda | 0,486 | 0,657 | 0,743 | 0,590 | 259 | 0,1 |
+| hash-256 | 800 | bm25 | 0,514 | 0,686 | 0,743 | 0,617 | 208 | 0,0 |
+| hash-256 | 800 | wektor | 0,214 | 0,500 | 0,557 | 0,382 | 208 | 0,0 |
+| hash-256 | 800 | hybryda | 0,457 | 0,643 | 0,729 | 0,572 | 208 | 0,0 |
+| hash-256 | 1200 | bm25 | 0,514 | 0,714 | 0,771 | 0,619 | 202 | 0,0 |
+| hash-256 | 1200 | wektor | 0,186 | 0,500 | 0,557 | 0,368 | 202 | 0,0 |
+| hash-256 | 1200 | hybryda | 0,457 | 0,671 | 0,700 | 0,571 | 202 | 0,0 |
+| intfloat/multilingual-e5-small | 400 | bm25 | 0,571 | 0,657 | 0,714 | 0,632 | 259 | 9,9 |
+| intfloat/multilingual-e5-small | 400 | wektor | 0,586 | 0,829 | 0,857 | 0,727 | 259 | 9,9 |
+| intfloat/multilingual-e5-small | 400 | hybryda | 0,600 | 0,829 | 0,857 | 0,724 | 259 | 9,9 |
+| intfloat/multilingual-e5-small | 800 | bm25 | 0,514 | 0,686 | 0,743 | 0,617 | 208 | 0,6 |
+| intfloat/multilingual-e5-small | 800 | wektor | 0,643 | 0,829 | 0,886 | 0,758 | 208 | 0,6 |
+| intfloat/multilingual-e5-small | 800 | hybryda | 0,600 | 0,829 | 0,857 | 0,720 | 208 | 0,6 |
+| intfloat/multilingual-e5-small | 1200 | bm25 | 0,514 | 0,714 | 0,771 | 0,619 | 202 | 0,6 |
+| intfloat/multilingual-e5-small | 1200 | wektor | 0,586 | 0,800 | 0,829 | 0,724 | 202 | 0,6 |
+| intfloat/multilingual-e5-small | 1200 | hybryda | 0,600 | 0,800 | 0,829 | 0,720 | 202 | 0,6 |
+| BAAI/bge-m3 | 400 | bm25 | 0,571 | 0,657 | 0,714 | 0,632 | 259 | 7,4 |
+| BAAI/bge-m3 | 400 | wektor | 0,771 | 0,957 | 0,986 | 0,860 | 259 | 7,4 |
+| BAAI/bge-m3 | 400 | hybryda | 0,714 | 0,857 | 0,971 | 0,808 | 259 | 7,4 |
+| BAAI/bge-m3 | 800 | bm25 | 0,514 | 0,686 | 0,743 | 0,617 | 208 | 4,2 |
+| BAAI/bge-m3 | 800 | wektor | 0,800 | 0,957 | 0,986 | 0,869 | 208 | 4,2 |
+| BAAI/bge-m3 | 800 | hybryda | 0,657 | 0,857 | 0,943 | 0,775 | 208 | 4,2 |
+| BAAI/bge-m3 | 1200 | bm25 | 0,514 | 0,714 | 0,771 | 0,619 | 202 | 4,2 |
+| BAAI/bge-m3 | 1200 | wektor | 0,714 | 0,957 | 1,000 | 0,826 | 202 | 4,2 |
+| BAAI/bge-m3 | 1200 | hybryda | 0,686 | 0,857 | 0,943 | 0,785 | 202 | 4,2 |
 
 ## Parafrazy
 
@@ -76,6 +76,74 @@ Pytania `parafraza` nie powtarzają słów z dokumentu, więc sprawdzają wyszuk
 | BAAI/bge-m3 | 1200 | wektor | 16 | 0,812 | 0,906 | 1,000 | 0,880 |
 | BAAI/bge-m3 | 1200 | hybryda | 16 | 0,500 | 0,688 | 0,875 | 0,643 |
 
+## Pytania dokładne
+
+Pytania `dokladne` powtarzają słowa z dokumentu, więc sprawdzają dopasowanie słowne.
+
+| Embedder | Rozmiar | Tryb | Pytań | recall@1 | recall@3 | recall@5 | MRR |
+|---|---|---|---|---|---|---|---|
+| hash-256 | 400 | bm25 | 19 | 0,895 | 1,000 | 1,000 | 0,939 |
+| hash-256 | 400 | wektor | 19 | 0,211 | 0,737 | 0,789 | 0,444 |
+| hash-256 | 400 | hybryda | 19 | 0,789 | 0,895 | 0,947 | 0,848 |
+| hash-256 | 800 | bm25 | 19 | 0,842 | 1,000 | 1,000 | 0,912 |
+| hash-256 | 800 | wektor | 19 | 0,263 | 0,684 | 0,737 | 0,470 |
+| hash-256 | 800 | hybryda | 19 | 0,737 | 0,895 | 0,947 | 0,821 |
+| hash-256 | 1200 | bm25 | 19 | 0,842 | 1,000 | 1,000 | 0,904 |
+| hash-256 | 1200 | wektor | 19 | 0,211 | 0,684 | 0,737 | 0,444 |
+| hash-256 | 1200 | hybryda | 19 | 0,737 | 0,895 | 0,895 | 0,815 |
+| intfloat/multilingual-e5-small | 400 | bm25 | 19 | 0,895 | 1,000 | 1,000 | 0,939 |
+| intfloat/multilingual-e5-small | 400 | wektor | 19 | 0,737 | 1,000 | 1,000 | 0,860 |
+| intfloat/multilingual-e5-small | 400 | hybryda | 19 | 0,895 | 1,000 | 1,000 | 0,939 |
+| intfloat/multilingual-e5-small | 800 | bm25 | 19 | 0,842 | 1,000 | 1,000 | 0,912 |
+| intfloat/multilingual-e5-small | 800 | wektor | 19 | 0,895 | 1,000 | 1,000 | 0,939 |
+| intfloat/multilingual-e5-small | 800 | hybryda | 19 | 0,895 | 1,000 | 1,000 | 0,939 |
+| intfloat/multilingual-e5-small | 1200 | bm25 | 19 | 0,842 | 1,000 | 1,000 | 0,904 |
+| intfloat/multilingual-e5-small | 1200 | wektor | 19 | 0,789 | 1,000 | 1,000 | 0,886 |
+| intfloat/multilingual-e5-small | 1200 | hybryda | 19 | 0,895 | 1,000 | 1,000 | 0,939 |
+| BAAI/bge-m3 | 400 | bm25 | 19 | 0,895 | 1,000 | 1,000 | 0,939 |
+| BAAI/bge-m3 | 400 | wektor | 19 | 0,684 | 0,947 | 1,000 | 0,803 |
+| BAAI/bge-m3 | 400 | hybryda | 19 | 0,895 | 1,000 | 1,000 | 0,939 |
+| BAAI/bge-m3 | 800 | bm25 | 19 | 0,842 | 1,000 | 1,000 | 0,912 |
+| BAAI/bge-m3 | 800 | wektor | 19 | 0,737 | 1,000 | 1,000 | 0,833 |
+| BAAI/bge-m3 | 800 | hybryda | 19 | 0,842 | 1,000 | 1,000 | 0,912 |
+| BAAI/bge-m3 | 1200 | bm25 | 19 | 0,842 | 1,000 | 1,000 | 0,904 |
+| BAAI/bge-m3 | 1200 | wektor | 19 | 0,632 | 1,000 | 1,000 | 0,781 |
+| BAAI/bge-m3 | 1200 | hybryda | 19 | 0,842 | 1,000 | 1,000 | 0,904 |
+
+## Odrzucanie pytań spoza korpusu
+
+`spoza` = odsetek pytań spoza korpusu, dla których `trafne` zwróciło pustą listę (im więcej, tym lepiej). `odrzucone` = odsetek pytań z odpowiedzią, dla których `trafne` też zwróciło pustą listę (im mniej, tym lepiej). `trafne` nie zależy od trybu, dlatego tabela jest per embedder i rozmiar.
+
+**Kalibracja:** próg 0,47 dla bge-m3 wybrano na tych samych 40 pytaniach, na których liczona jest ta ocena (5 pytań spoza), z marginesem 0,46 (najwyższe podobieństwo pytania spoza) wobec 0,47. Liczby `spoza` poniżej są więc w próbie. Uczciwą miarą jest zbiór kontrolny niżej.
+
+| Embedder | Rozmiar | spoza | odrzucone |
+|---|---|---|---|
+| hash-256 | 400 | 0,000 | 0,000 |
+| hash-256 | 800 | 0,000 | 0,000 |
+| hash-256 | 1200 | 0,000 | 0,000 |
+| intfloat/multilingual-e5-small | 400 | 0,400 | 0,000 |
+| intfloat/multilingual-e5-small | 800 | 0,400 | 0,000 |
+| intfloat/multilingual-e5-small | 1200 | 0,400 | 0,000 |
+| BAAI/bge-m3 | 400 | 1,000 | 0,029 |
+| BAAI/bge-m3 | 800 | 1,000 | 0,029 |
+| BAAI/bge-m3 | 1200 | 1,000 | 0,029 |
+
+## Zbiór kontrolny
+
+10 nowych pytań spoza korpusu i 5 pytań z odpowiedzią (`pytania_kontrolne.jsonl`), napisanych po ustaleniu progów i niewykorzystanych do ich doboru. Progu nie zmieniano po poznaniu wyników. Część pytań spoza dotyczy tematów bliskich korpusowi (inne miasta, inne systemy rowerowe, herbata, sad).
+
+| Embedder | Rozmiar | spoza | odrzucone |
+|---|---|---|---|
+| hash-256 | 400 | 0,000 (0/10) | 0,000 (0/5) |
+| hash-256 | 800 | 0,000 (0/10) | 0,000 (0/5) |
+| hash-256 | 1200 | 0,000 (0/10) | 0,000 (0/5) |
+| intfloat/multilingual-e5-small | 400 | 0,200 (2/10) | 0,000 (0/5) |
+| intfloat/multilingual-e5-small | 800 | 0,100 (1/10) | 0,000 (0/5) |
+| intfloat/multilingual-e5-small | 1200 | 0,100 (1/10) | 0,000 (0/5) |
+| BAAI/bge-m3 | 400 | 0,300 (3/10) | 0,000 (0/5) |
+| BAAI/bge-m3 | 800 | 0,300 (3/10) | 0,000 (0/5) |
+| BAAI/bge-m3 | 1200 | 0,300 (3/10) | 0,000 (0/5) |
+
 ## Pytania nietrafione przez najlepszy wariant
 
 Najlepszy wariant wg MRR: BAAI/bge-m3, rozmiar 800, tryb wektor (MRR 0,869). Pytania, dla których oczekiwany plik nie jest na pierwszym miejscu:
@@ -91,5 +159,14 @@ Najlepszy wariant wg MRR: BAAI/bge-m3, rozmiar 800, tryb wektor (MRR 0,869). Pyt
 ## Domyślny model
 
 Najlepszy prawdziwy model wg MRR: BAAI/bge-m3 (rozmiar 800, tryb wektor, MRR 0,869, recall@1 0,800, recall@5 0,986).
-Ten sam model w trybie hybrydowym (RRF, jak w wyszukiwaniu aplikacji): MRR 0,808 (rozmiar 400).
-Odrzucanie pytań spoza korpusu przez `trafne` (próg podobieństwa z `PROG_WEKTOR`): spoza 1,000, odrzucone 0,029.
+Ten sam model w trybie hybrydowym (RRF) przy tym samym rozmiarze 800: MRR 0,775.
+
+## Ustawienie aplikacji
+
+Aplikacja używa modelu BAAI/bge-m3, fragmentów po 800 znaków i rankingu `wektor` (dla modeli ze skalibrowanym progiem; pozostałe: `hybryda`).
+- Wszystkie pytania z odpowiedzią: MRR 0,869, recall@1 0,800, recall@5 0,986.
+- Parafrazy: MRR 0,911.
+- Pytania dokładne: MRR 0,833.
+Dla porównania hybryda (RRF) przy tym samym rozmiarze 800: MRR 0,775, parafrazy 0,612, pytania dokładne 0,912.
+Kompromis: ranking wektorowy wygrywa na parafrazach, ale jest słabszy od hybrydy tam, gdzie pytanie powtarza słowa z dokumentu. Pytania zadawane asystentowi językiem naturalnym to głównie parafrazy, stąd taki wybór.
+

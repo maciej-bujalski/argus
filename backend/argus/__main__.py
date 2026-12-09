@@ -16,7 +16,7 @@ from argus.wiedza.embeddingi import Embedder, EmbedderHash, EmbedderST
 from argus.wiedza.indeks import Indeks
 from argus.wiedza.skaner import skanuj
 from argus.wiedza.swiat_indeksu import swiat_z_indeksu
-from argus.wiedza.szukaj import Wyszukiwarka
+from argus.wiedza.szukaj import PROG_WEKTOR, Wyszukiwarka, tryb_dla_embeddera
 from argus.wiedza.ustawienia import Ustawienia, wczytaj_ustawienia
 
 # <repo>/backend/argus/__main__.py -> <repo>/frontend/dist
@@ -59,10 +59,35 @@ def zbuduj_fabryke(args: argparse.Namespace, swiat: Swiat) -> Callable[[], Mozg]
     return fabryka
 
 
+ROZMIAR_MODELI = {"BAAI/bge-m3": "~2,2 GB", "intfloat/multilingual-e5-small": "~0,5 GB"}
+
+
+def model_w_cache(model: str) -> bool | None:
+    """Czy model jest już w cache Hugging Face; None, gdy nie da się tego sprawdzić."""
+    try:
+        from huggingface_hub import try_to_load_from_cache
+        wynik = try_to_load_from_cache(model, "config.json")
+    except Exception:  # noqa: BLE001 - brak biblioteki albo nietypowy cache
+        return None
+    return isinstance(wynik, str)
+
+
+def ostrzezenia_o_modelu(model: str) -> None:
+    """Ostrzeżenia przed załadowaniem modelu ST: pobieranie i brak skalibrowanego progu."""
+    w_cache = model_w_cache(model)
+    if w_cache is not True:
+        rozmiar = f" ({ROZMIAR_MODELI[model]})" if model in ROZMIAR_MODELI else ""
+        warunek = "" if w_cache is False else ", jeśli brak w cache"
+        print(f"Pierwsze uruchomienie pobiera model {model}{rozmiar} do cache HF{warunek}.")
+    if model not in PROG_WEKTOR:
+        print("Ostrzeżenie: model bez skalibrowanego progu – pytania spoza świata mogą dostawać źródła.")
+
+
 def wybierz_embedder(nazwa: str, model: str) -> Embedder:
     """`st` ładujemy od razu, żeby brak biblioteki wyszedł przy starcie, a nie przy pytaniu."""
     if nazwa == "hash":
         return EmbedderHash()
+    ostrzezenia_o_modelu(model)
     try:
         embedder = EmbedderST(model)
         embedder.wymiar  # wymusza załadowanie modelu
@@ -89,7 +114,7 @@ def zindeksuj_swiat(
         print(f"Pominięto: {blad}")
     if stat.maski:
         print("Zamaskowano dane wrażliwe: " + ", ".join(f"{k} {v}" for k, v in sorted(stat.maski.items())))
-    return swiat_z_indeksu(indeks, ustawienia.wlasciciel), Wyszukiwarka(indeks, embedder)
+    return swiat_z_indeksu(indeks, ustawienia.wlasciciel), Wyszukiwarka(indeks, embedder, tryb_dla_embeddera(embedder))
 
 
 def przygotuj_swiat(args: argparse.Namespace) -> tuple[Swiat, Wyszukiwarka | None]:

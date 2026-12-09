@@ -181,3 +181,29 @@ def test_zepsute_ustawienia_czysty_blad(monkeypatch, tmp_path, capsys, tresc):
 
     assert e.value.code == 2
     assert "ustawienia.toml" in capsys.readouterr().out
+
+
+def test_zindeksuj_swiat_wybiera_tryb_wg_kalibracji(monkeypatch, tmp_path):
+    from argus.wiedza.embeddingi import EmbedderST
+    from argus.wiedza.indeks import Indeks, StatystykaIndeksacji
+    from argus.wiedza.ustawienia import Ustawienia
+
+    monkeypatch.setattr(Indeks, "zindeksuj", lambda self, *a, **k: StatystykaIndeksacji())
+    u = Ustawienia(foldery=(), wykluczenia=())
+    _, s = glowny.zindeksuj_swiat(u, tmp_path / "a.sqlite", EmbedderST("BAAI/bge-m3"))
+    assert s.tryb == "wektor"
+    _, s = glowny.zindeksuj_swiat(u, tmp_path / "b.sqlite", glowny.EmbedderHash())
+    assert s.tryb == "hybryda"
+
+
+def test_ostrzezenia_o_modelu(capsys, monkeypatch):
+    monkeypatch.setattr(glowny, "model_w_cache", lambda model: False)
+    glowny.ostrzezenia_o_modelu("BAAI/bge-m3")
+    wyjscie = capsys.readouterr().out
+    assert "pobiera model BAAI/bge-m3" in wyjscie and "2,2 GB" in wyjscie
+    assert "bez skalibrowanego progu" not in wyjscie
+    glowny.ostrzezenia_o_modelu("jakis/model")
+    assert "bez skalibrowanego progu" in capsys.readouterr().out
+    monkeypatch.setattr(glowny, "model_w_cache", lambda model: True)
+    glowny.ostrzezenia_o_modelu("BAAI/bge-m3")
+    assert capsys.readouterr().out == ""

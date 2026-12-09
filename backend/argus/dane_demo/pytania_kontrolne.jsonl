@@ -1,0 +1,15 @@
+{"pytanie": "Jaki dystans i jakie tempo zakładam w planie przygotowań do półmaratonu?", "oczekiwane": ["Notatki/plan-treningowy-polmaraton.md"], "rodzaj": "dokladne"}
+{"pytanie": "Czym jest dbt i jak się je uruchamia?", "oczekiwane": ["Notatki/kurs-dbt.md"], "rodzaj": "dokladne"}
+{"pytanie": "Jak zbudować obraz Dockera, żeby zależności nie instalowały się za każdym razem?", "oczekiwane": ["Notatki/kurs-docker-i-ci.md"], "rodzaj": "parafraza"}
+{"pytanie": "Jakie cele zawodowe postawiłam sobie na przyszły rok?", "oczekiwane": ["Notatki/cele-na-rok-2026.md"], "rodzaj": "parafraza"}
+{"pytanie": "Jak kalibruję czujniki temperatury w sadzie?", "oczekiwane": ["Projekty/Sad i pogoda/czujniki-i-kalibracja.md"], "rodzaj": "dokladne"}
+{"pytanie": "Jaka będzie pogoda w Krakowie w przyszłym tygodniu?", "oczekiwane": [], "rodzaj": "spoza"}
+{"pytanie": "Jak działa system roweru miejskiego w Paryżu?", "oczekiwane": [], "rodzaj": "spoza"}
+{"pytanie": "Ile kosztuje bilet miesięczny komunikacji miejskiej we Wrocławiu?", "oczekiwane": [], "rodzaj": "spoza"}
+{"pytanie": "Jak skonfigurować router Wi-Fi w mieszkaniu?", "oczekiwane": [], "rodzaj": "spoza"}
+{"pytanie": "Kto napisał Pana Tadeusza?", "oczekiwane": [], "rodzaj": "spoza"}
+{"pytanie": "Jak upiec szarlotkę z kruchym ciastem?", "oczekiwane": [], "rodzaj": "spoza"}
+{"pytanie": "Ile kosztuje wynajem dwupokojowego mieszkania w Gdańsku?", "oczekiwane": [], "rodzaj": "spoza"}
+{"pytanie": "Jak działa algorytm szybkiego sortowania?", "oczekiwane": [], "rodzaj": "spoza"}
+{"pytanie": "Jakie herbaty pomagają na przeziębienie?", "oczekiwane": [], "rodzaj": "spoza"}
+{"pytanie": "Jak chronić sad przed gradobiciem?", "oczekiwane": [], "rodzaj": "spoza"}

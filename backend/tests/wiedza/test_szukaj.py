@@ -107,3 +107,32 @@ def test_trafne_dla_modelu_z_progiem_ufa_tylko_podobienstwu(szukacz, tmp_path):
     # słowo pasuje w BM25, ale znaczeniowo daleko: dla skalibrowanego modelu to za mało
     assert s.trafne("rowery") == []
     assert [t.wzgledna for t in s.trafne("rowery blisko")] == ["rowery.md"]
+
+
+def test_tryb_wyszukiwarki_domyslnie_hybryda(szukacz):
+    assert szukacz.tryb == "hybryda"
+
+
+def test_tryb_dla_embeddera():
+    from argus.wiedza.embeddingi import EmbedderST
+    from argus.wiedza.szukaj import tryb_dla_embeddera
+    assert tryb_dla_embeddera(EmbedderST("BAAI/bge-m3")) == "wektor"
+    assert tryb_dla_embeddera(EmbedderST("jakis/nieskalibrowany")) == "hybryda"
+    assert tryb_dla_embeddera(EmbedderHash()) == "hybryda"
+
+
+def test_trafne_w_trybie_wektor_rankuje_podobienstwem(tmp_path):
+    from argus.wiedza.skaner import Plik
+    pliki = []
+    for nazwa, tekst in {"a.md": "# A\nrowery rowery rowery", "b.md": "# B\nzupełnie inny temat"}.items():
+        sc = tmp_path / nazwa
+        sc.write_text(tekst, encoding="utf-8")
+        pliki.append(Plik(sc, nazwa, "projekty", 10, 0.0))
+    indeks = Indeks(":memory:")
+    emb = EmbedderHash()
+    indeks.zindeksuj(pliki, emb)
+    s = Wyszukiwarka(indeks, emb, tryb="wektor")
+    assert s.tryb == "wektor"
+    wynik = s.trafne("rowery")
+    assert wynik and wynik[0].wzgledna == "a.md"
+    assert [t.wynik for t in wynik] == sorted((t.wynik for t in wynik), reverse=True)

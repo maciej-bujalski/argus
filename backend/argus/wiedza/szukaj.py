@@ -5,7 +5,7 @@ from typing import Literal
 
 import numpy as np
 
-from argus.wiedza.embeddingi import Embedder
+from argus.wiedza.embeddingi import Embedder, EmbedderST
 from argus.wiedza.indeks import Indeks
 
 Tryb = Literal["bm25", "wektor", "hybryda"]
@@ -13,8 +13,11 @@ Tryb = Literal["bm25", "wektor", "hybryda"]
 TOP = 50          # długość list wejściowych do RRF
 RRF_K = 60        # stała RRF: tłumi przewagę pierwszych pozycji
 PREFIKS = 5       # "rowerach" i "rowery" dają ten sam prefiks "rower"
-# Progi podobieństwa skalibrowane na korpusie demo (docs/ocena.md): model z progiem jest bramkowany
-# wyłącznie podobieństwem, bo OR po prefiksach w BM25 wpuszcza prawie każde pytanie ("ile", "dzial").
+# Progi podobieństwa dla modeli. Model z progiem jest bramkowany wyłącznie podobieństwem, bo OR po
+# prefiksach w BM25 wpuszcza prawie każde pytanie ("ile", "dzial").
+# Uwaga o kalibracji: 0.47 dla bge-m3 wybrano na tych samych 40 pytaniach, na których liczona jest
+# główna ocena (5 pytań spoza), z marginesem 0.46 (najwyższe pytanie spoza) vs 0.47. Wynik "spoza"
+# z głównej tabeli jest więc w próbie; uczciwą miarą jest zbiór kontrolny w docs/ocena.md.
 PROG_WEKTOR = {"intfloat/multilingual-e5-small": 0.80, "BAAI/bge-m3": 0.47}
 PROG_DOMYSLNY = 0.25
 
@@ -47,10 +50,23 @@ def zapytanie_fts(pytanie: str) -> str:
     return " OR ".join(wynik)
 
 
+def tryb_dla_embeddera(embedder: Embedder) -> Tryb:
+    """Model ze skalibrowanym progiem (prawdziwy ST) rankujemy samym podobieństwem, resztę hybrydą."""
+    if isinstance(embedder, EmbedderST) and embedder.nazwa in PROG_WEKTOR:
+        return "wektor"
+    return "hybryda"
+
+
 class Wyszukiwarka:
-    def __init__(self, indeks: Indeks, embedder: Embedder) -> None:
+    def __init__(self, indeks: Indeks, embedder: Embedder, tryb: Tryb = "hybryda") -> None:
         self._indeks = indeks
         self._embedder = embedder
+        self._tryb = tryb
+
+    @property
+    def tryb(self) -> Tryb:
+        """Tryb rankingu używany przez `trafne`."""
+        return self._tryb
 
     @property
     def indeks(self) -> Indeks:
@@ -104,7 +120,7 @@ class Wyszukiwarka:
         return self._trafienia(pary)
 
     def trafne(self, pytanie: str, k: int = 5) -> list[Trafienie]:
-        """Hybryda, ale tylko fragmenty wystarczająco trafne.
+        """Ranking wg `tryb` (domyślnie hybryda), ale tylko fragmenty wystarczająco trafne.
 
         Model ze skalibrowanym progiem (PROG_WEKTOR): tylko fragmenty o podobieństwie >= próg.
         Pozostałe: trafione słowami (BM25) albo podobne ponad PROG_DOMYSLNY.
@@ -116,5 +132,10 @@ class Wyszukiwarka:
         dobre = {fid for fid, p in podobne if p >= prog}
         if nazwa not in PROG_WEKTOR:
             dobre |= {fid for fid, _ in bm25}
-        hybryda = self._rrf(bm25, podobne[:TOP])
-        return self._trafienia([p for p in hybryda if p[0] in dobre][:k])
+        if self._tryb == "wektor":
+            ranking = podobne
+        elif self._tryb == "bm25":
+            ranking = bm25
+        else:
+            ranking = self._rrf(bm25, podobne[:TOP])
+        return self._trafienia([p for p in ranking if p[0] in dobre][:k])

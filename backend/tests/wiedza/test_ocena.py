@@ -94,3 +94,33 @@ def test_model_domyslny_ma_skalibrowany_prog():
     from argus.wiedza.szukaj import PROG_WEKTOR
     from argus.wiedza.ustawienia import MODEL_DOMYSLNY
     assert MODEL_DOMYSLNY in PROG_WEKTOR
+
+
+def test_recall_dla_pustych_oczekiwanych_rzuca_blad():
+    with pytest.raises(ValueError, match="oczekiwane"):
+        recall_at_k(["a.md"], [], 3)
+
+
+def test_zbior_kontrolny_nie_nachodzi_na_glowny():
+    from argus.wiedza.ocena import PYTANIA_KONTROLNE
+    glowne = wczytaj_pytania(PYTANIA)
+    kontrolne = wczytaj_pytania(PYTANIA_KONTROLNE)
+    assert sum(1 for p in kontrolne if p.rodzaj == "spoza") >= 10
+    assert not {p.tekst for p in kontrolne} & {p.tekst for p in glowne}
+    sciezki = {str(p.relative_to(KORPUS_DEMO)).replace("\\", "/") for p in KORPUS_DEMO.rglob("*") if p.is_file()}
+    for p in kontrolne:
+        assert set(p.oczekiwane) <= sciezki
+        assert (p.rodzaj == "spoza") == (not p.oczekiwane)
+
+
+def test_kontrola_hash_i_raport_ma_sekcje():
+    from argus.wiedza.ocena import PYTANIA_KONTROLNE, ocen_kontrolne, zindeksuj_korpus
+    z = zindeksuj_korpus(KORPUS_DEMO, EmbedderHash(), 800)
+    k = ocen_kontrolne(wczytaj_pytania(PYTANIA_KONTROLNE), z)
+    assert 0.0 <= k.spoza <= 1.0 and 0.0 <= k.odrzucone <= 1.0 and k.liczba_spoza >= 10
+    pytania = wczytaj_pytania(PYTANIA)
+    w = [ocen_wariant(pytania, KORPUS_DEMO, EmbedderHash(), 800, "bm25")]
+    tekst = zloz_raport(w, [], {"x": "y"}, kontrolne=[k])
+    for naglowek in ("## Zbiór kontrolny", "## Odrzucanie pytań spoza korpusu",
+                     "## Pytania dokładne", "## Ustawienie aplikacji", "ten sam indeks"):
+        assert naglowek in tekst

@@ -156,7 +156,7 @@ export default function App() {
           <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" /><circle cx="20" cy="20" r="11" className="l2" /><path d="M12 15h16l-8 14z" /></svg>
           <div>
             <h1>A.R.G.U.S</h1>
-            <p>Ultra core · etap 2 · <span className="mig">●</span> {polaczony ? 'online' : 'offline'}</p>
+            <p>Lokalny rdzeń · etap 2 · <span className="mig">●</span> {polaczony ? 'online' : 'offline'}</p>
           </div>
         </div>
         <nav>

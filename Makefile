@@ -1,4 +1,4 @@
-.PHONY: test dev e2e
+.PHONY: test dev e2e ocena
 
 test:
 	cd backend && uv run pytest -q
@@ -12,3 +12,6 @@ dev:
 
 e2e:
 	cd frontend && npx playwright test
+
+ocena:
+	cd backend && uv run python -m argus.wiedza.ocena

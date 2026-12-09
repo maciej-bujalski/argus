@@ -13,7 +13,9 @@ Tryb = Literal["bm25", "wektor", "hybryda"]
 TOP = 50          # długość list wejściowych do RRF
 RRF_K = 60        # stała RRF: tłumi przewagę pierwszych pozycji
 PREFIKS = 5       # "rowerach" i "rowery" dają ten sam prefiks "rower"
-PROG_WEKTOR = {"intfloat/multilingual-e5-small": 0.80}
+# Progi podobieństwa skalibrowane na korpusie demo (docs/ocena.md): model z progiem jest bramkowany
+# wyłącznie podobieństwem, bo OR po prefiksach w BM25 wpuszcza prawie każde pytanie ("ile", "dzial").
+PROG_WEKTOR = {"intfloat/multilingual-e5-small": 0.80, "BAAI/bge-m3": 0.47}
 PROG_DOMYSLNY = 0.25
 
 _OGONKI = str.maketrans("ąćęłńóśźż", "acelnoszz")
@@ -102,10 +104,17 @@ class Wyszukiwarka:
         return self._trafienia(pary)
 
     def trafne(self, pytanie: str, k: int = 5) -> list[Trafienie]:
-        """Hybryda, ale tylko fragmenty trafione słowami (BM25) albo bardzo podobne znaczeniem."""
+        """Hybryda, ale tylko fragmenty wystarczająco trafne.
+
+        Model ze skalibrowanym progiem (PROG_WEKTOR): tylko fragmenty o podobieństwie >= próg.
+        Pozostałe: trafione słowami (BM25) albo podobne ponad PROG_DOMYSLNY.
+        """
         bm25 = self._bm25(pytanie, TOP)
-        prog = PROG_WEKTOR.get(self._embedder.nazwa, PROG_DOMYSLNY)
+        nazwa = self._embedder.nazwa
+        prog = PROG_WEKTOR.get(nazwa, PROG_DOMYSLNY)
         podobne = self._wszystkie_podobienstwa(pytanie)
-        dobre = {fid for fid, p in podobne if p >= prog} | {fid for fid, _ in bm25}
+        dobre = {fid for fid, p in podobne if p >= prog}
+        if nazwa not in PROG_WEKTOR:
+            dobre |= {fid for fid, _ in bm25}
         hybryda = self._rrf(bm25, podobne[:TOP])
         return self._trafienia([p for p in hybryda if p[0] in dobre][:k])

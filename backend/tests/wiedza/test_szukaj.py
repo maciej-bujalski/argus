@@ -82,3 +82,28 @@ def test_trafienie_ma_sciezke_i_obszar(szukacz):
     assert isinstance(t, Trafienie)
     assert (t.wzgledna, t.obszar) == ("energia.md", "wiedza")
     assert "wiatru" in t.tekst and t.naglowek and t.wynik > 0
+
+
+class _EmbedderKalibrowany:
+    """Dokumenty zawsze [1,0]; zapytanie ze słowem "blisko" jest do nich równoległe, inne prostopadłe."""
+    nazwa = "BAAI/bge-m3"
+    wymiar = 2
+
+    def zakoduj(self, teksty, rodzaj):
+        import numpy as np
+        if rodzaj == "dokument":
+            return np.tile(np.array([1, 0], dtype=np.float32), (len(teksty), 1))
+        return np.array([[1, 0] if "blisko" in t else [0, 1] for t in teksty], dtype=np.float32)
+
+
+def test_trafne_dla_modelu_z_progiem_ufa_tylko_podobienstwu(szukacz, tmp_path):
+    from argus.wiedza.skaner import Plik
+    sciezka = tmp_path / "rowery.md"
+    sciezka.write_text("# Rowery\nNaprawa roweru: wymiana dętki.", encoding="utf-8")
+    indeks = Indeks(":memory:")
+    emb = _EmbedderKalibrowany()
+    indeks.zindeksuj([Plik(sciezka, "rowery.md", "projekty", 10, 0.0)], emb)
+    s = Wyszukiwarka(indeks, emb)
+    # słowo pasuje w BM25, ale znaczeniowo daleko: dla skalibrowanego modelu to za mało
+    assert s.trafne("rowery") == []
+    assert [t.wzgledna for t in s.trafne("rowery blisko")] == ["rowery.md"]

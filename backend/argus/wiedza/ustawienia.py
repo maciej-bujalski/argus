@@ -8,7 +8,7 @@ from argus.swiat import Obszar
 # Obszary dozwolone dla folderów (bez "internet" – to nie jest folder na dysku).
 OBSZARY_FOLDEROW: tuple[str, ...] = ("projekty", "wiedza", "kariera")
 
-MODEL_DOMYSLNY = "intfloat/multilingual-e5-small"
+MODEL_DOMYSLNY = "BAAI/bge-m3"  # najlepszy wg MRR w docs/ocena.md
 WLASCICIEL_DOMYSLNY = "Właściciel"
 
 # Zawsze doklejane do wykluczeń użytkownika: sekrety i katalogi techniczne.

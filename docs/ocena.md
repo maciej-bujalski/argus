@@ -23,24 +23,24 @@ recall@k i MRR liczone na plikach (fragmenty tego samego pliku zajmują jedną p
 | hash-256 | 1200 | bm25 | 0,514 | 0,714 | 0,771 | 0,619 | 202 | 0,0 |
 | hash-256 | 1200 | wektor | 0,186 | 0,500 | 0,557 | 0,368 | 202 | 0,0 |
 | hash-256 | 1200 | hybryda | 0,457 | 0,671 | 0,700 | 0,571 | 202 | 0,0 |
-| intfloat/multilingual-e5-small | 400 | bm25 | 0,571 | 0,657 | 0,714 | 0,632 | 259 | 9,9 |
-| intfloat/multilingual-e5-small | 400 | wektor | 0,586 | 0,829 | 0,857 | 0,727 | 259 | 9,9 |
-| intfloat/multilingual-e5-small | 400 | hybryda | 0,600 | 0,829 | 0,857 | 0,724 | 259 | 9,9 |
+| intfloat/multilingual-e5-small | 400 | bm25 | 0,571 | 0,657 | 0,714 | 0,632 | 259 | 9,1 |
+| intfloat/multilingual-e5-small | 400 | wektor | 0,586 | 0,829 | 0,857 | 0,727 | 259 | 9,1 |
+| intfloat/multilingual-e5-small | 400 | hybryda | 0,600 | 0,829 | 0,857 | 0,724 | 259 | 9,1 |
 | intfloat/multilingual-e5-small | 800 | bm25 | 0,514 | 0,686 | 0,743 | 0,617 | 208 | 0,6 |
 | intfloat/multilingual-e5-small | 800 | wektor | 0,643 | 0,829 | 0,886 | 0,758 | 208 | 0,6 |
 | intfloat/multilingual-e5-small | 800 | hybryda | 0,600 | 0,829 | 0,857 | 0,720 | 208 | 0,6 |
 | intfloat/multilingual-e5-small | 1200 | bm25 | 0,514 | 0,714 | 0,771 | 0,619 | 202 | 0,6 |
 | intfloat/multilingual-e5-small | 1200 | wektor | 0,586 | 0,800 | 0,829 | 0,724 | 202 | 0,6 |
 | intfloat/multilingual-e5-small | 1200 | hybryda | 0,600 | 0,800 | 0,829 | 0,720 | 202 | 0,6 |
-| BAAI/bge-m3 | 400 | bm25 | 0,571 | 0,657 | 0,714 | 0,632 | 259 | 7,4 |
-| BAAI/bge-m3 | 400 | wektor | 0,771 | 0,957 | 0,986 | 0,860 | 259 | 7,4 |
-| BAAI/bge-m3 | 400 | hybryda | 0,714 | 0,857 | 0,971 | 0,808 | 259 | 7,4 |
-| BAAI/bge-m3 | 800 | bm25 | 0,514 | 0,686 | 0,743 | 0,617 | 208 | 4,2 |
-| BAAI/bge-m3 | 800 | wektor | 0,800 | 0,957 | 0,986 | 0,869 | 208 | 4,2 |
-| BAAI/bge-m3 | 800 | hybryda | 0,657 | 0,857 | 0,943 | 0,775 | 208 | 4,2 |
-| BAAI/bge-m3 | 1200 | bm25 | 0,514 | 0,714 | 0,771 | 0,619 | 202 | 4,2 |
-| BAAI/bge-m3 | 1200 | wektor | 0,714 | 0,957 | 1,000 | 0,826 | 202 | 4,2 |
-| BAAI/bge-m3 | 1200 | hybryda | 0,686 | 0,857 | 0,943 | 0,785 | 202 | 4,2 |
+| BAAI/bge-m3 | 400 | bm25 | 0,571 | 0,657 | 0,714 | 0,632 | 259 | 7,2 |
+| BAAI/bge-m3 | 400 | wektor | 0,771 | 0,957 | 0,986 | 0,860 | 259 | 7,2 |
+| BAAI/bge-m3 | 400 | hybryda | 0,714 | 0,857 | 0,971 | 0,808 | 259 | 7,2 |
+| BAAI/bge-m3 | 800 | bm25 | 0,514 | 0,686 | 0,743 | 0,617 | 208 | 4,3 |
+| BAAI/bge-m3 | 800 | wektor | 0,800 | 0,957 | 0,986 | 0,869 | 208 | 4,3 |
+| BAAI/bge-m3 | 800 | hybryda | 0,657 | 0,857 | 0,943 | 0,775 | 208 | 4,3 |
+| BAAI/bge-m3 | 1200 | bm25 | 0,514 | 0,714 | 0,771 | 0,619 | 202 | 4,3 |
+| BAAI/bge-m3 | 1200 | wektor | 0,714 | 0,957 | 1,000 | 0,826 | 202 | 4,3 |
+| BAAI/bge-m3 | 1200 | hybryda | 0,686 | 0,857 | 0,943 | 0,785 | 202 | 4,3 |
 
 ## Parafrazy
 
@@ -130,7 +130,7 @@ Pytania `dokladne` powtarzają słowa z dokumentu, więc sprawdzają dopasowanie
 
 ## Zbiór kontrolny
 
-10 nowych pytań spoza korpusu i 5 pytań z odpowiedzią (`pytania_kontrolne.jsonl`), napisanych po ustaleniu progów i niewykorzystanych do ich doboru. Progu nie zmieniano po poznaniu wyników. Część pytań spoza dotyczy tematów bliskich korpusowi (inne miasta, inne systemy rowerowe, herbata, sad).
+10 nowych pytań spoza korpusu i 5 pytań z odpowiedzią (`pytania_kontrolne.jsonl`), dopisanych po ustaleniu progu i nieużywanych do jego doboru. Progu nie zmieniano po poznaniu wyników. Część pytań spoza dotyczy tematów bliskich korpusowi (inne miasta, inne systemy rowerowe, herbata, sad).
 
 | Embedder | Rozmiar | spoza | odrzucone |
 |---|---|---|---|
@@ -143,6 +143,8 @@ Pytania `dokladne` powtarzają słowa z dokumentu, więc sprawdzają dopasowanie
 | BAAI/bge-m3 | 400 | 0,300 (3/10) | 0,000 (0/5) |
 | BAAI/bge-m3 | 800 | 0,300 (3/10) | 0,000 (0/5) |
 | BAAI/bge-m3 | 1200 | 0,300 (3/10) | 0,000 (0/5) |
+
+BAAI/bge-m3 odrzuca tylko 3 z 10 nowych pytań spoza (0,300), wobec 1,000 na zbiorze kalibracyjnym: próg nie uogólnia się poza próbę. To znane ograniczenie etapu 2.
 
 ## Pytania nietrafione przez najlepszy wariant
 
@@ -168,5 +170,5 @@ Aplikacja używa modelu BAAI/bge-m3, fragmentów po 800 znaków i rankingu `wekt
 - Parafrazy: MRR 0,911.
 - Pytania dokładne: MRR 0,833.
 Dla porównania hybryda (RRF) przy tym samym rozmiarze 800: MRR 0,775, parafrazy 0,612, pytania dokładne 0,912.
-Kompromis: ranking wektorowy wygrywa na parafrazach, ale jest słabszy od hybrydy tam, gdzie pytanie powtarza słowa z dokumentu. Pytania zadawane asystentowi językiem naturalnym to głównie parafrazy, stąd taki wybór.
+Decyzja: ranking `wektor` wybrano, bo jest lepszy na pytaniach sformułowanych innymi słowami niż dokument (parafrazy: MRR 0,911 wobec 0,612), kosztem dokładnego brzmienia (pytania dokładne: MRR 0,833 wobec 0,912).
 

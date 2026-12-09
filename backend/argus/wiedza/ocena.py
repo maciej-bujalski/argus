@@ -240,10 +240,25 @@ def _ustawienie_aplikacji(wyniki: list[WynikWariantu], model: str, rozmiar: int,
                        f"parafrazy {_pr(inny.metryki('parafraza').mrr)}, pytania dokładne "
                        f"{_pr(inny.metryki('dokladne').mrr)}.")
         if inny.metryki("dokladne").mrr > wybrany.metryki("dokladne").mrr:
-            wiersze.append("Kompromis: ranking wektorowy wygrywa na parafrazach, ale jest słabszy od hybrydy "
-                           "tam, gdzie pytanie powtarza słowa z dokumentu. Pytania zadawane asystentowi "
-                           "językiem naturalnym to głównie parafrazy, stąd taki wybór.")
+            wiersze.append(
+                f"Decyzja: ranking `{tryb}` wybrano, bo jest lepszy na pytaniach sformułowanych innymi "
+                f"słowami niż dokument (parafrazy: MRR {_pr(wybrany.metryki('parafraza').mrr)} wobec "
+                f"{_pr(inny.metryki('parafraza').mrr)}), kosztem dokładnego brzmienia (pytania dokładne: "
+                f"MRR {_pr(wybrany.metryki('dokladne').mrr)} wobec {_pr(inny.metryki('dokladne').mrr)}).")
     return wiersze + [""]
+
+
+def _wniosek_kontrolny(wyniki: list[WynikWariantu], kontrolne: list[WynikKontrolny],
+                       model: str, rozmiar: int) -> list[str]:
+    """Zdanie porównujące zbiór kontrolny z kalibracyjnym; liczby z obliczeń, nie z tekstu."""
+    k = next((k for k in kontrolne if (k.embedder, k.rozmiar) == (model, rozmiar)), None)
+    w = next((w for w in wyniki if (w.embedder, w.rozmiar) == (model, rozmiar)), None)
+    if k is None or w is None or w.spoza <= k.spoza:
+        return []
+    odrzuca = round(k.spoza * k.liczba_spoza)
+    return [f"{model} odrzuca tylko {odrzuca} z {k.liczba_spoza} nowych pytań spoza ({_pr(k.spoza)}), "
+            f"wobec {_pr(w.spoza)} na zbiorze kalibracyjnym: próg nie uogólnia się poza próbę. "
+            "To znane ograniczenie etapu 2.", ""]
 
 
 def zloz_raport(wyniki: list[WynikWariantu], pominiete: list[str], wersje: dict[str, str],
@@ -292,8 +307,8 @@ def zloz_raport(wyniki: list[WynikWariantu], pominiete: list[str], wersje: dict[
         k0 = kontrolne[0]
         wiersze += ["## Zbiór kontrolny", "",
                     f"{k0.liczba_spoza} nowych pytań spoza korpusu i {k0.liczba_z_odp} pytań z odpowiedzią "
-                    "(`pytania_kontrolne.jsonl`), napisanych po ustaleniu progów i niewykorzystanych do ich "
-                    "doboru. Progu nie zmieniano po poznaniu wyników. Część pytań spoza dotyczy tematów "
+                    "(`pytania_kontrolne.jsonl`), dopisanych po ustaleniu progu i nieużywanych do jego doboru. "
+                    "Progu nie zmieniano po poznaniu wyników. Część pytań spoza dotyczy tematów "
                     "bliskich korpusowi (inne miasta, inne systemy rowerowe, herbata, sad).", "",
                     "| Embedder | Rozmiar | spoza | odrzucone |", "|---|---|---|---|"]
         for k in kontrolne:
@@ -301,6 +316,7 @@ def zloz_raport(wyniki: list[WynikWariantu], pominiete: list[str], wersje: dict[
                            f"/{k.liczba_spoza}) | {_pr(k.odrzucone)} ({round(k.odrzucone * k.liczba_z_odp)}"
                            f"/{k.liczba_z_odp}) |")
         wiersze.append("")
+        wiersze += _wniosek_kontrolny(wyniki, kontrolne, model_aplikacji, rozmiar_aplikacji)
     top = najlepszy(wyniki)
     wiersze += [f"## Pytania nietrafione przez najlepszy wariant", "",
                 f"Najlepszy wariant wg MRR: {top.embedder}, rozmiar {top.rozmiar}, tryb {top.tryb} "

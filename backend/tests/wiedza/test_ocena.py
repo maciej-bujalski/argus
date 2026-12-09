@@ -124,3 +124,14 @@ def test_kontrola_hash_i_raport_ma_sekcje():
     for naglowek in ("## Zbiór kontrolny", "## Odrzucanie pytań spoza korpusu",
                      "## Pytania dokładne", "## Ustawienie aplikacji", "ten sam indeks"):
         assert naglowek in tekst
+
+
+def test_wniosek_kontrolny_liczy_z_wynikow():
+    from argus.wiedza.ocena import WynikKontrolny, WynikWariantu, _wniosek_kontrolny
+    import dataclasses
+    z_hasha = ocen_wariant(wczytaj_pytania(PYTANIA), KORPUS_DEMO, EmbedderHash(), 800, "bm25")
+    w = dataclasses.replace(z_hasha, spoza=1.0)
+    k = WynikKontrolny("hash-256", 800, 10, 0.3, 5, 0.0)
+    tekst = " ".join(_wniosek_kontrolny([w], [k], "hash-256", 800))
+    assert "tylko 3 z 10" in tekst and "0,300" in tekst and "1,000" in tekst
+    assert _wniosek_kontrolny([w], [dataclasses.replace(k, spoza=1.0)], "hash-256", 800) == []

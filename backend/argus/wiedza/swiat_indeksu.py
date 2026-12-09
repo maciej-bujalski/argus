@@ -8,9 +8,17 @@ import numpy as np
 
 from argus.swiat import Obszar, Swiat, Wezel
 from argus.wiedza.indeks import Indeks
+from argus.wiedza.szukaj import STOP
 
 MAKS_WEZLOW = 6
-PROG_POLACZENIA = 0.85
+# Próg połączenia jest względny, bo skala kosinusów zależy od modelu (hash i e5 dają wyższe
+# wartości, bge-m3 dla spokrewnionych fragmentów zwykle 0,5-0,8). Para jest "połączona", gdy
+# jej podobieństwo należy do najwyższego 1% wśród wszystkich par (percentyl PERCENTYL_POLACZENIA),
+# ale nie jest mniejsze niż PODLOGA_POLACZENIA (żeby zbiór bez prawdziwych powiązań nie
+# udawał ich szumem). Percentyl liczymy na próbce wierszy, żeby pamięć nie rosła z n².
+PERCENTYL_POLACZENIA = 99.0
+PODLOGA_POLACZENIA = 0.5
+PROBKA_WIERSZY = 512
 MAKS_SASIADOW = 5
 PORCJA = 512  # tyle wierszy macierzy podobieństw liczymy naraz (pamięć rośnie z n, nie z n²)
 KOLEJNOSC_OBSZAROW: tuple[Obszar, ...] = ("projekty", "wiedza", "kariera")
@@ -42,7 +50,8 @@ def _slug(nazwa: str) -> str:
 
 def _rdzenie(nazwa: str) -> tuple[str, ...]:
     slowa = re.findall(r"[a-z0-9]+", nazwa.lower().translate(_OGONKI))
-    return tuple(dict.fromkeys(s[:5] for s in slowa if len(s) >= 2))
+    # Krótkie rdzenie ("na", "cv") pasowałyby przez prefiks do połowy pytań; słowa pomocnicze też
+    return tuple(dict.fromkeys(s[:5] for s in slowa if len(s) >= 3 and s not in STOP))
 
 
 @dataclass
@@ -100,12 +109,24 @@ def _wezly(grupy: list[_Grupa]) -> tuple[Wezel, ...]:
     return (*wynik, INTERNET)
 
 
+def _prog_polaczenia(macierz: np.ndarray) -> float:
+    """Próg podobieństwa dla tego modelu i zbioru (patrz komentarz przy PERCENTYL_POLACZENIA)."""
+    n = len(macierz)
+    wiersze = np.unique(np.linspace(0, n - 1, min(n, PROBKA_WIERSZY)).astype(int))
+    blok = macierz[wiersze] @ macierz.T
+    blok[np.arange(len(wiersze)), wiersze] = np.nan  # bez przekątnej
+    prog = float(np.nanpercentile(blok, PERCENTYL_POLACZENIA))
+    return max(prog, PODLOGA_POLACZENIA)
+
+
 def _liczba_polaczen(indeks: Indeks) -> int:
-    """Pary fragmentów o podobieństwie >= PROG; każdy fragment łączy się z najwyżej 5 sąsiadami."""
+    """Pary fragmentów o podobieństwie w górnym 1% (patrz `_prog_polaczenia`); każdy fragment
+    łączy się z najwyżej 5 sąsiadami."""
     macierz, _ = indeks.wektory()
     n = len(macierz)
     if n < 2:
         return 0
+    prog = _prog_polaczenia(macierz) - 1e-6  # tolerancja na błąd float32 (identyczne wektory)
     pary: set[tuple[int, int]] = set()
     k = min(MAKS_SASIADOW, n - 1)
     for start in range(0, n, PORCJA):
@@ -115,7 +136,7 @@ def _liczba_polaczen(indeks: Indeks) -> int:
         for wiersz, sasiedzi in enumerate(najlepsi):
             i = start + wiersz
             for j in sasiedzi:
-                if blok[wiersz, j] >= PROG_POLACZENIA:
+                if blok[wiersz, j] >= prog:
                     pary.add((min(i, int(j)), max(i, int(j))))
     return len(pary)
 

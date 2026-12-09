@@ -142,11 +142,7 @@ class Rozmowa:
             await self.wyslij({"typ": "pytanie", "tekst": tekst})
             await self.wyslij({"typ": "stan", "stan": "mysle"})
             trafienia = await self._szukaj(tekst)
-            wezel = None
-            if trafienia:
-                wezel = wezel_zrodla(trafienia[0].wzgledna, self.swiat)
-            if wezel is None:
-                wezel = dobierz_fokus(tekst, self.swiat)
+            wezel = self._fokus_ze_zrodel(trafienia) or dobierz_fokus(tekst, self.swiat)
             if wezel is None:
                 # Nic nie pasuje do świata: bez zdarzenia `fokus`, HUD zostaje przy skanowaniu
                 await self._dziennik("Zapytanie ogólne", "akcent")
@@ -179,6 +175,21 @@ class Rozmowa:
         except Exception:
             logger.exception("Nieoczekiwany błąd podczas odpowiedzi")
             await self._wroc_po_bledzie("Wystąpił nieoczekiwany błąd. Spróbuj ponownie.")
+
+    def _fokus_ze_zrodel(self, trafienia: list[Trafienie]) -> str | None:
+        """Węzeł, który pokazuje to samo co panel źródeł (a nie słowa z pytania).
+
+        Kolejność: pierwsze źródło (wg rangi), które ma węzeł; potem pierwszy węzeł
+        z obszaru źródła [1]. Bez źródeł albo bez takiego węzła zwraca None.
+        """
+        for t in trafienia:
+            wezel = wezel_zrodla(t.wzgledna, self.swiat)
+            if wezel is not None:
+                return wezel
+        if trafienia:
+            return next((w.id for w in self.swiat.wezly
+                         if w.obszar == trafienia[0].obszar and w.id != "internet"), None)
+        return None
 
     async def _szukaj(self, tekst: str) -> list[Trafienie]:
         """Szuka w pamięci wiedzy i wysyła `zrodla`. Błąd wyszukiwania nie przerywa pytania."""

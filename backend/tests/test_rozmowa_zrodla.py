@@ -120,6 +120,36 @@ def test_fokus_bez_pasujacego_wezla_wraca_do_slow():
     assert next(e for e in z if e["typ"] == "fokus")["wezel"] == "rowery"
 
 
+def _fokus(z):
+    return next((e["wezel"] for e in z if e["typ"] == "fokus"), None)
+
+
+def test_fokus_z_pierwszego_zrodla_ktore_ma_wezel():
+    # źródło [1] nie ma węzła (zwykły plik w folderze bez węzła), [2] leży w "Sad i pogoda"
+    trafienia = [Trafienie(1, "Inne/x.md", "kariera", "", "t", 0.9),
+                 Trafienie(2, "Projekty/Sad i pogoda/a.md", "projekty", "", "t", 0.5)]
+    _, z = uruchom(Szukacz(trafienia), tekst="co z rowerami?")  # słowa pytania wskazują "rowery"
+
+    assert _fokus(z) == "sad"
+
+
+def test_fokus_bez_wezla_zrodel_bierze_wezel_z_obszaru_pierwszego_zrodla():
+    swiat = Swiat("Ada", (*SWIAT.wezly[:2],
+                          Wezel("notatki", "Notatki", "", "wiedza", ("notat",), "Notatki/"),
+                          SWIAT.wezly[-1]), 0, 0, (0,) * 24)
+    trafienia = [Trafienie(1, "Pliki luzem/x.md", "wiedza", "", "t", 0.9)]
+    _, z = uruchom(Szukacz(trafienia), tekst="co z rowerami?", swiat=swiat)
+
+    assert _fokus(z) == "notatki"  # nie "rowery" ze słów pytania
+
+
+def test_fokus_bez_wezla_w_obszarze_zrodla_wraca_do_slow():
+    trafienia = [Trafienie(1, "Inne/x.md", "kariera", "", "t", 0.9)]
+    _, z = uruchom(Szukacz(trafienia), tekst="co z rowerami?")  # w SWIAT nie ma węzła "kariera"
+
+    assert _fokus(z) == "rowery"
+
+
 def test_blad_wyszukiwania_nie_psuje_pytania(caplog):
     mozg, z = uruchom(Szukacz(blad=RuntimeError("zepsuty indeks")), tekst="co słychać?")
 

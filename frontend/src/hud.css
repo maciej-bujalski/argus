@@ -408,3 +408,65 @@ nav button[data-etap]:hover::after { content: attr(data-etap); position: absolut
 /* opis modułu w jednej linii (np. „203 byty” przy grafie wiedzy) */
 .moduly li { grid-template-columns: 1fr 64px minmax(46px, auto); }
 .moduly li em { white-space: nowrap; }
+
+/* ---------- tablet i telefon ----------
+   Poniżej 1100 px panele nie mieszczą się obok rdzenia, więc ekran przewija się w pionie:
+   pasek, okno na rdzeń (albo Sieć), rozmowa, a pod nią panele. Rdzeń 3D zostaje w tle u góry. */
+@media (max-width: 1100px) {
+  html, body, #root { height: auto; min-height: 100%; }
+  body { overflow-x: hidden; overflow-y: auto; }
+  .app { height: auto; min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 16px 16px 28px;
+    grid-template-areas: "pasek pasek" "rdzen rdzen" "rozmowa rozmowa" "prawa lewa"; align-items: start; }
+  /* okno na rdzeń: pusta komórka, przez którą widać scenę */
+  .app.widok-rdzen::before { content: ''; grid-area: rdzen; height: 36vh; }
+  .scena { position: fixed; inset: 0 0 auto 0; height: 62vh; z-index: 0; }
+  .siatka-hud { position: fixed; }
+  .naroznik { display: none; }
+  .pasek { position: relative; left: auto; right: auto; top: auto; grid-area: pasek; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+  nav { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; }
+  nav button { flex: 1 0 auto; padding: 8px 12px; letter-spacing: 0.14em; }
+  .kolumna { position: relative; top: auto; bottom: auto; left: auto; right: auto; width: auto; min-width: 0; }
+  .kolumna.lewa { grid-area: lewa; left: auto; }
+  .kolumna.prawa { grid-area: prawa; right: auto; }
+  .dziennik { flex: none; }
+  .dziennik li { white-space: normal; }
+  .zrodla { flex: none; }
+  .zrodla .panel-tresc { max-height: 340px; }
+  .podpis-rdzenia { grid-area: rdzen; position: relative; left: auto; top: auto; transform: none; align-self: end; justify-self: center; }
+  .rozmowa { grid-area: rozmowa; position: relative; left: auto; bottom: auto; transform: none; width: auto; min-width: 0; }
+  .odp.dluga { max-height: none; }
+  .siec { grid-area: rdzen; position: relative; left: auto; right: auto; top: auto; bottom: auto; height: 62vh; min-height: 380px; }
+  .podglad-tlo { padding: 16px; }
+  .podglad { max-height: calc(100vh - 32px); }
+}
+
+@media (max-width: 760px) {
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-areas: "pasek" "rdzen" "rozmowa" "prawa" "lewa"; gap: 12px; padding: 12px 10px 24px; }
+  .app.widok-rdzen::before { height: 30vh; }
+  .scena { height: 52vh; }
+  .logo h1 { font-size: 16px; letter-spacing: 0.32em; }
+  .logo p { font-size: 9px; letter-spacing: 0.12em; }
+  .logo svg { width: 32px; height: 32px; }
+  .pasek { flex-wrap: wrap; row-gap: 10px; z-index: 6; padding-bottom: 4px;
+    background: linear-gradient(180deg, rgba(1, 3, 7, 0.92) 70%, transparent); }
+  .pasek-prawo .chip { display: none; }
+  .zegar { font-size: 15px; }
+  .zegar small { display: none; }
+  /* na wąskim ekranie tylko podpis węzła, o który chodzi w rozmowie: reszta zasłaniałaby rdzeń */
+  .scena .etykieta:not(.aktywna) { display: none; }
+  nav button { padding: 8px 9px; letter-spacing: 0.1em; font-size: 12px; }
+  nav button span { display: none; }
+  .podpis-rdzenia .linia { width: 36px; }
+  .odp { font-size: 18px; min-height: 0; }
+  .odp.dluga { font-size: 15px; }
+  .mozgi { flex-wrap: wrap; row-gap: 6px; }
+  .mozgi-opis { flex-basis: 100%; text-align: center; margin: 0; }
+  .mozgi button { padding: 6px 10px; } /* większy cel dla palca */
+  .wejscie { padding: 6px 14px; gap: 8px; }
+  .wejscie input { min-width: 0; font-size: 16px; } /* 16 px: iOS nie powiększa strony przy pisaniu */
+  .skrot { display: none; }
+  .wyslij { padding: 9px 12px; letter-spacing: 0.14em; }
+  .siec { height: 58vh; min-height: 320px; }
+  .siec-legenda { display: none; }
+  .podglad header { flex-wrap: wrap; }
+}

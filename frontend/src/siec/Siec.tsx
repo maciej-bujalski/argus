@@ -28,6 +28,8 @@ import {
 } from './graf'
 
 // Krawędzie strukturalne z oddali bardzo delikatne; pozostałe (po włączeniu „Wszystkie powiązania”) jeszcze słabsze
+const SZEROKOSC_PELNYCH_KROPEK = 900 // px płótna, od których kropki mają pełny rozmiar
+const SKALA_KROPEK_MIN = 0.45
 const KOLOR_KRAWEDZI: Record<string, string> = {
   zawiera: przemnozAlfe('rgba(120,200,255,0.13)'),
   odwoluje_sie: przemnozAlfe('rgba(150,220,255,0.2)'),
@@ -145,6 +147,8 @@ export default function Siec({ dane, stanGrafu, onPonow, rodzaje, wszystkiePowia
     const poId = new Map(dane.byty.map((b) => [b.id, b]))
     const szkarlat = getComputedStyle(document.documentElement).getPropertyValue('--szkarlat').trim() || '#ff2944'
     ratioRef.current = 1
+    // Rozmiary kropek są w pikselach ekranu: na wąskim płótnie (telefon) zmniejszamy je, żeby skupiska się nie zlewały
+    const skalaKropek = Math.max(SKALA_KROPEK_MIN, Math.min(1, el.clientWidth / SZEROKOSC_PELNYCH_KROPEK))
 
     const sigma = new Sigma(graf, el, {
       labelFont: 'Rajdhani, system-ui, sans-serif',
@@ -155,7 +159,7 @@ export default function Siec({ dane, stanGrafu, onPonow, rodzaje, wszystkiePowia
       labelDensity: 0.6,
       labelGridCellSize: 110,
       defaultDrawNodeHover: rysujWyroznienie,
-      stagePadding: 60,
+      stagePadding: Math.round(60 * skalaKropek),
       zIndex: true,
       minCameraRatio: 0.08,
       maxCameraRatio: 3,
@@ -163,7 +167,7 @@ export default function Siec({ dane, stanGrafu, onPonow, rodzaje, wszystkiePowia
         const s = stan.current
         if (!s.widoczneId.has(id)) return { ...atr, hidden: true }
         const byt = poId.get(id)
-        const wynik = { ...atr }
+        const wynik: typeof atr = { ...atr, size: (atr.size as number) * skalaKropek }
         const jestZrodlem = s.zrodlaId.has(id)
         const jestAktywny = s.aktywne.has(id)
         const sasiadW = s.sasiedziId.has(id)

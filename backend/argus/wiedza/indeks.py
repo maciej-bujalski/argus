@@ -241,6 +241,22 @@ class Indeks:
                 self._cache = (macierz, [i for i, _ in wiersze])
             return self._cache
 
+    def wektory_plikow(self) -> tuple[list[str], np.ndarray]:
+        """(wzgledna posortowane, macierz): znormalizowana średnia wektorów fragmentów każdego pliku."""
+        with self._blokada:
+            wiersze = self._polacz.execute(
+                "SELECT p.wzgledna, f.wektor FROM pliki p JOIN fragmenty f ON f.plik_id=p.id "
+                "ORDER BY p.wzgledna, f.nr").fetchall()
+            wymiar = int(self._meta("wymiar") or 256)
+        wektory: dict[str, list[np.ndarray]] = {}
+        for wzgledna, blob in wiersze:
+            wektory.setdefault(wzgledna, []).append(np.frombuffer(blob, dtype=np.float32))
+        if not wektory:
+            return [], np.zeros((0, wymiar), dtype=np.float32)
+        srednie = np.stack([np.mean(v, axis=0) for v in wektory.values()]).astype(np.float32)
+        normy = np.linalg.norm(srednie, axis=1, keepdims=True)
+        return list(wektory), srednie / np.where(normy > 0, normy, 1.0)
+
     def fragment(self, id: int) -> dict:
         with self._blokada:
             r = self._polacz.execute(

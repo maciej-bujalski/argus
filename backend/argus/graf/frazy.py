@@ -3,6 +3,7 @@ import itertools
 import math
 import re
 from collections import Counter
+from functools import lru_cache
 
 from argus.graf.model import Relacja
 from argus.graf.slownik import NARZEDZIA
@@ -19,7 +20,7 @@ MAKS_WSPOL = 400
 # Nazwa folderu i pliku mówi o dokumencie więcej niż pojedyncze zdanie: bez tego "rowery" w README projektu
 # o rowerach lądowały dopiero na 10. miejscu. Słowo ze ścieżki liczy się jak tyle wystąpień w tekście.
 WAGA_SCIEZKI = 3
-STOP_NAZWY = frozenset({"PL", "OK", "ID", "PDF", "CSV", "TODO", "README"} | set("""
+STOP_NAZWY = frozenset({"PL", "OK", "ID", "PDF", "CSV", "TODO", "README", "BI"} | set("""
 SELECT FROM WHERE JOIN AND OR NOT NULL GROUP ORDER BY AS ON IN IS LEFT RIGHT INNER OUTER CASE WHEN
 THEN ELSE END WITH UNION INSERT UPDATE DELETE CREATE TABLE VIEW HAVING LIMIT DISTINCT COUNT SUM AVG
 MIN MAX TRUE FALSE
@@ -41,10 +42,12 @@ _NAZWA = re.compile(r"\b[A-ZĄĆĘŁŃÓŚŹŻ][A-ZĄĆĘŁŃÓŚŹŻ0-9]{1,7}\b
 _GRANICA = re.compile(r"[.,;:!?()\[\]{}\"“”„|#*>`\n\r]+")
 
 
+@lru_cache(maxsize=None)
 def _stop(slowo: str) -> bool:
     return slowo in STOP or slowo.translate(_OGONKI) in STOP
 
 
+@lru_cache(maxsize=None)
 def _klucz_slowa(slowo: str) -> str:
     return slowo.translate(_OGONKI)[:PREFIKS]
 
@@ -95,8 +98,12 @@ def _ngramy_dokumentu(tekst: str) -> Counter[tuple[str, ...]]:
 
 
 def _tekst_sciezki(wzgledna: str) -> str:
-    """Folder i nazwa pliku bez rozszerzenia jako osobne zdania (README pomijamy); myślniki to spacje."""
+    """Podfoldery i nazwa pliku bez rozszerzenia jako osobne zdania (README pomijamy); myślniki to spacje.
+
+    Folder najwyższego poziomu pomijamy: jest już bytem-grupą, więc jako pojęcie byłby duplikatem."""
     czesci = wzgledna.rsplit(".", 1)[0].split("/")
+    if len(czesci) > 1:
+        czesci = czesci[1:]
     return ".\n".join(c.replace("-", " ").replace("_", " ") for c in czesci if c.lower() != "readme")
 
 
@@ -141,7 +148,8 @@ def pojecia(dokumenty: list[Dokument],
         kandydaci = [k for k in kandydaci if not any(
             len(inny) > len(k) and df[inny] == df[k] and _podfraza(k, inny) for inny in kandydaci)]
         oceny = sorted(((-tf_dok[d.wzgledna][k] * math.log(n / df[k]), "-".join(k), k)
-                        for k in kandydaci))[:na_dokument]
+                        for k in kandydaci))
+        oceny = [o for o in oceny if o[0] < 0][:na_dokument]  # wynik 0 (df = n) nic nie mówi o dokumencie
         wynik[d.wzgledna] = [(klucz, nazwa_klucza[k], -minus) for minus, klucz, k in oceny]
     return wynik
 

@@ -4,23 +4,11 @@ import time
 from collections import defaultdict
 from dataclasses import dataclass
 
-import numpy as np
-
 from argus.swiat import Obszar, Swiat, Wezel
 from argus.wiedza.indeks import Indeks
 from argus.wiedza.szukaj import STOP
 
 MAKS_WEZLOW = 6
-# Próg połączenia jest względny, bo skala kosinusów zależy od modelu (hash i e5 dają wyższe
-# wartości, bge-m3 dla spokrewnionych fragmentów zwykle 0,5-0,8). Para jest "połączona", gdy
-# jej podobieństwo należy do najwyższego 1% wśród wszystkich par (percentyl PERCENTYL_POLACZENIA),
-# ale nie jest mniejsze niż PODLOGA_POLACZENIA (żeby zbiór bez prawdziwych powiązań nie
-# udawał ich szumem). Percentyl liczymy na próbce wierszy, żeby pamięć nie rosła z n².
-PERCENTYL_POLACZENIA = 99.0
-PODLOGA_POLACZENIA = 0.5
-PROBKA_WIERSZY = 512
-MAKS_SASIADOW = 5
-PORCJA = 512  # tyle wierszy macierzy podobieństw liczymy naraz (pamięć rośnie z n, nie z n²)
 KOLEJNOSC_OBSZAROW: tuple[Obszar, ...] = ("projekty", "wiedza", "kariera")
 
 _OGONKI = str.maketrans("ąćęłńóśźż", "acelnoszz")
@@ -115,38 +103,6 @@ def _wezly(grupy: list[_Grupa]) -> tuple[Wezel, ...]:
     return (*wynik, INTERNET)
 
 
-def _prog_polaczenia(macierz: np.ndarray) -> float:
-    """Próg podobieństwa dla tego modelu i zbioru (patrz komentarz przy PERCENTYL_POLACZENIA)."""
-    n = len(macierz)
-    wiersze = np.unique(np.linspace(0, n - 1, min(n, PROBKA_WIERSZY)).astype(int))
-    blok = macierz[wiersze] @ macierz.T
-    blok[np.arange(len(wiersze)), wiersze] = np.nan  # bez przekątnej
-    prog = float(np.nanpercentile(blok, PERCENTYL_POLACZENIA))
-    return max(prog, PODLOGA_POLACZENIA)
-
-
-def _liczba_polaczen(indeks: Indeks) -> int:
-    """Pary fragmentów o podobieństwie w górnym 1% (patrz `_prog_polaczenia`); każdy fragment
-    łączy się z najwyżej 5 sąsiadami."""
-    macierz, _ = indeks.wektory()
-    n = len(macierz)
-    if n < 2:
-        return 0
-    prog = _prog_polaczenia(macierz) - 1e-6  # tolerancja na błąd float32 (identyczne wektory)
-    pary: set[tuple[int, int]] = set()
-    k = min(MAKS_SASIADOW, n - 1)
-    for start in range(0, n, PORCJA):
-        blok = macierz[start:start + PORCJA] @ macierz.T
-        blok[np.arange(len(blok)), np.arange(start, start + len(blok))] = -1.0  # bez przekątnej
-        najlepsi = np.argpartition(-blok, k - 1, axis=1)[:, :k]
-        for wiersz, sasiedzi in enumerate(najlepsi):
-            i = start + wiersz
-            for j in sasiedzi:
-                if blok[wiersz, j] >= prog:
-                    pary.add((min(i, int(j)), max(i, int(j))))
-    return len(pary)
-
-
 def _aktywnosc(pliki: list[tuple[str, str, int, float]], teraz: float | None) -> tuple[int, ...]:
     godziny = [0] * 24
     for _, _, _, mtime in pliki:
@@ -156,13 +112,15 @@ def _aktywnosc(pliki: list[tuple[str, str, int, float]], teraz: float | None) ->
     return tuple(godziny)
 
 
-def swiat_z_indeksu(indeks: Indeks, wlasciciel: str, teraz: float | None = None) -> Swiat:
-    """Świat z zawartości indeksu. `teraz` ogranicza aktywność do ostatniej doby (None: wszystkie pliki)."""
+def swiat_z_indeksu(indeks: Indeks, wlasciciel: str, teraz: float | None = None,
+                    liczba_polaczen: int = 0) -> Swiat:
+    """Świat z zawartości indeksu. `teraz` ogranicza aktywność do ostatniej doby (None: wszystkie pliki);
+    `liczba_polaczen` to liczba relacji grafu wiedzy (liczy ją budowa grafu, nie ten moduł)."""
     pliki = indeks.pliki_statystyki()
     return Swiat(
         wlasciciel=wlasciciel,
         wezly=_wezly(_grupy(pliki)),
         liczba_wezlow=indeks.liczba_fragmentow(),
-        liczba_polaczen=_liczba_polaczen(indeks),
+        liczba_polaczen=liczba_polaczen,
         aktywnosc_24h=_aktywnosc(pliki, teraz),
     )

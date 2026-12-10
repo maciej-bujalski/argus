@@ -22,7 +22,7 @@ def test_swiat_z_indeksu_obszary_i_liczby(indeks):
     assert len(swiat.wezly) <= 7
     assert swiat.wezly[-1].id == "internet"
     assert swiat.liczba_wezlow == indeks.liczba_fragmentow()
-    assert swiat.liczba_polaczen >= 0
+    assert swiat.liczba_polaczen == 0  # liczbę relacji grafu podaje wywołujący
     assert len(swiat.aktywnosc_24h) == 24
     assert sum(swiat.aktywnosc_24h) == indeks.liczba_plikow()
     ids = [w.id for w in swiat.wezly]
@@ -54,41 +54,6 @@ def test_odmiana_dokumentow():
         "1 dokument", "2 dokumenty", "5 dokumentów", "12 dokumentów", "22 dokumenty"]
 
 
-def test_polaczenia_to_pary_podobnych_fragmentow(tmp_path):
-    from argus.wiedza.skaner import Plik
-
-    pliki = []
-    for nazwa, tekst in [("a.md", "Model LightGBM na danych o rowerach miejskich."),
-                         ("b.md", "Model LightGBM na danych o rowerach miejskich."),
-                         ("c.md", "Przepis na herbatę z cytryną i miodem do kubka.")]:
-        sciezka = tmp_path / nazwa
-        sciezka.write_text(tekst, encoding="utf-8")
-        pliki.append(Plik(sciezka, f"Notatki/{nazwa}", "wiedza", 1, 1.0))
-    ind = Indeks(":memory:")
-    ind.zindeksuj(pliki, EmbedderHash())
-
-    # jedna para (a, b) liczona raz, mimo że każdy jest sąsiadem drugiego
-    assert swiat_z_indeksu(ind, "X").liczba_polaczen == 1
-
-
-class _EmbedderZKatem:
-    """Cztery wektory: a-b blisko (~0,95), c-d bardzo blisko (~0,99), reszta par ok. 0,5."""
-    nazwa = "test-kat"
-    wymiar = 4
-
-    def zakoduj(self, teksty, rodzaj):
-        import numpy as np
-        wyniki = []
-        for t in teksty:
-            w = {
-                "a": (1.0, 0.0, 0.0, 0.0), "b": (0.95, 0.31225, 0.0, 0.0),
-                "c": (0.5, 0.0, 0.866, 0.0), "d": (0.5, 0.0, 0.84, 0.2),
-            }[t.strip()[0].lower()]
-            w = np.array(w, dtype=np.float32)
-            wyniki.append(w / np.linalg.norm(w))
-        return np.stack(wyniki).astype(np.float32)
-
-
 def _plik_tekst(tmp_path, nazwa, tekst):
     from argus.wiedza.skaner import Plik
 
@@ -97,46 +62,9 @@ def _plik_tekst(tmp_path, nazwa, tekst):
     return Plik(sciezka, f"Notatki/{nazwa}", "wiedza", 1, 1.0)
 
 
-def test_prog_polaczen_jest_wzgledny_wobec_modelu(tmp_path):
-    pliki = [_plik_tekst(tmp_path, f"{n}.md", f"{n} tekst") for n in "abcd"]
-    ind = Indeks(":memory:")
-    ind.zindeksuj(pliki, _EmbedderZKatem())
-
-    assert swiat_z_indeksu(ind, "X").liczba_polaczen >= 1
-
-
-def test_polaczenia_dzialaja_dla_modelu_o_niskich_kosinusach(tmp_path):
-    import numpy as np
-
-    class Niski:
-        nazwa, wymiar = "niski", 6
-
-        def zakoduj(self, teksty, rodzaj):
-            wynik = []
-            for t in teksty:
-                i = int(t.split()[0])
-                w = np.zeros(6, dtype=np.float32)
-                w[0] = 0.75  # wspólna składowa: kosinus między różnymi to ok. 0,6
-                w[1 + i % 5] = 0.66
-                if i in (0, 1):
-                    w[5] = 0.5  # para 0-1 ma jeszcze wspólny kierunek
-                wynik.append(w / np.linalg.norm(w))
-            return np.stack(wynik)
-
-    pliki = [_plik_tekst(tmp_path, f"{i}.md", f"{i} tekst") for i in range(5)]
-    ind = Indeks(":memory:")
-    ind.zindeksuj(pliki, Niski())
-    macierz, _ = ind.wektory()
-    assert (macierz @ macierz.T - np.eye(5)).max() < 0.85  # stały próg 0,85 dałby 0
-
-    assert swiat_z_indeksu(ind, "X").liczba_polaczen > 0
-
-
-def test_swiat_demo_z_hashem_ma_polaczenia(indeks):
-    assert swiat_z_indeksu(indeks, "Ada Nowak").liczba_polaczen > 0
-
-
-def test_polaczenia_bez_zlej_liczby_przy_pojedynczym_fragmencie(tmp_path):
+def test_liczba_polaczen_pochodzi_z_parametru(indeks, tmp_path):
+    assert swiat_z_indeksu(indeks, "Ada Nowak", liczba_polaczen=123).liczba_polaczen == 123
+    assert swiat_z_indeksu(indeks, "Ada Nowak").liczba_polaczen == 0
     ind = Indeks(":memory:")
     ind.zindeksuj([_plik_tekst(tmp_path, "a.md", "Jedno zdanie.")], EmbedderHash())
     assert swiat_z_indeksu(ind, "X").liczba_polaczen == 0

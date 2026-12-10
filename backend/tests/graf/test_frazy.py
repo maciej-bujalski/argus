@@ -115,3 +115,23 @@ def test_miesiace_i_slowa_ogolne_nie_sa_pojeciami():
     klucze = {k for lista in pojecia(dokumenty).values() for k, _, _ in lista}
     assert not {"lipca", "kazde", "powyz"} & klucze
     assert "zadan" in klucze
+
+
+def test_jeden_dokument_nie_ma_pojec_o_zerowym_wyniku():
+    wynik = pojecia([_dok("a.md", "Prognoza zużycia energii dla miasta i prognoza pogody.")])
+    assert wynik["a.md"] == []
+
+
+def test_folder_najwyzszego_poziomu_nie_jest_pojeciem():
+    # "Kariera" jest już grupą, więc jako pojęcie byłoby zdublowanym bytem
+    dokumenty = [_dok("Kariera/CV.md", "Doświadczenie zawodowe."),
+                 _dok("Kariera/List.md", "Motywacja do pracy.")] + [
+        _dok(f"Inne/t{i}.md", f"Osobny temat {slowo}.") for i, slowo in enumerate(
+            ["gotowanie", "szachy", "ogrodnictwo", "malarstwo", "fotografia"])]
+    wynik = pojecia(dokumenty)
+    assert not any(k.startswith("kari") for k, _, _ in wynik["Kariera/CV.md"])
+
+
+def test_bi_nie_jest_nazwa():
+    dokumenty = [_dok("a.md", "Raport BI i PSE."), _dok("b.md", "Raport BI oraz PSE.")]
+    assert [slug for _, lista in nazwy(dokumenty).items() for slug, _ in lista] == ["pse", "pse"]

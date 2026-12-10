@@ -166,9 +166,11 @@ class Udawany:
         self.blad_po = blad_po
         self.historia = []
         self.pytania = []
+        self.pytania_historia = []
 
     def strumien(self, tekst):
         self.pytania.append(tekst)
+        self.pytania_historia = list(self.historia)
         if self.blad is not None and self.blad_po is None:
             raise self.blad
         for i, k in enumerate(self.odpowiedz):
@@ -288,3 +290,84 @@ def test_dodatki_dostawcy_tylko_dla_domyslnego_modelu():
     wlasny = MozgRouter.z_kluczy({"groq": ("k", "llama-3.3-70b-versatile")}, bielik=None).ogniwa[0][2]
     assert domyslny.dodatki == {"reasoning_effort": "low"}
     assert wlasny.dodatki == {}
+
+
+# --- poprawki po przeglądzie ---
+
+def test_odpowiedz_o_dokumentach_nie_trafia_w_historii_do_nieprywatnych():
+    groq = Udawany(["Z dokumentu: tajne."])
+    gemini = Udawany(["G"])
+    r = router(("Groq", True, groq), ("Gemini", False, gemini))
+    list(r.strumien(PYTANIE_Z_DOKUMENTAMI))
+    groq.blad = LimitWyczerpany("limit", odczekaj_s=60)
+    list(r.strumien("Pytanie ogólne"))
+    assert all("tajne" not in m["content"] for m in gemini.pytania_historia)
+    assert any("tajne" in m["content"] for m in r.historia)  # prywatne ogniwa nadal ją znają
+
+
+def test_przerwanie_zatrzymuje_router_takze_miedzy_dostawcami():
+    gemini = Udawany(["G"])
+
+    class PrzerywaIZawodzi(Udawany):
+        def strumien(self, tekst):
+            r.przerwij()
+            raise LimitWyczerpany("limit", odczekaj_s=60)
+            yield  # pragma: no cover
+
+    r = router(("Groq", True, PrzerywaIZawodzi()), ("Gemini", False, gemini))
+    assert list(r.strumien("x")) == []
+    assert gemini.pytania == []
+
+
+def test_zerwany_strumien_http_przelacza_na_nastepnego():
+    import http.client
+
+    a, _ = mozg_openai(http.client.IncompleteRead(b""))
+    with pytest.raises(BladMozgu):
+        list(a.strumien("x"))
+
+
+def test_retry_after_nieskonczony_albo_ogromny_jest_ograniczony():
+    for wartosc in ("inf", "nan", "99999999"):
+        mozg, _ = mozg_openai(blad_http(429, {"Retry-After": wartosc}))
+        with pytest.raises(LimitWyczerpany) as e:
+            list(mozg.strumien("x"))
+        assert 1 <= e.value.odczekaj_s <= 24 * 3600
+
+
+def test_limit_w_tresci_odpowiedzi_200_to_limit_wyczerpany():
+    tresc = [b'[{"error": {"code": 429, "message": "Quota exceeded", "status": "RESOURCE_EXHAUSTED"}}]\n']
+    mozg, _ = mozg_openai(tresc)
+    with pytest.raises(LimitWyczerpany):
+        list(mozg.strumien("x"))
+
+
+def test_limit_jako_zdarzenie_w_strumieniu_to_limit_wyczerpany():
+    mozg, _ = mozg_openai([b'data: {"error": {"code": 429, "message": "rate limit"}}\n'])
+    with pytest.raises(LimitWyczerpany):
+        list(mozg.strumien("x"))
+
+
+def test_komunikat_bledu_nie_pokazuje_fragmentu_klucza():
+    mozg, _ = mozg_openai([b'data: {"error": {"message": "Incorrect API key provided: sk-abcdefghijklmnopqrstuvwxyz123"}}\n'])
+    with pytest.raises(BladMozgu) as e:
+        list(mozg.strumien("x"))
+    assert "abcdefghijklmnop" not in str(e.value)
+
+
+def test_zly_klucz_wyklucza_dostawce_na_chwile():
+    czas = [0.0]
+    a, _ = mozg_openai(blad_http(401))
+    b = Udawany(["B"])
+    r = router(("Groq", True, a), ("Gemini", False, b), zegar=lambda: czas[0])
+    list(r.strumien("x"))
+    assert "Groq: zły albo nieaktywny klucz API, przełączam dalej" in r.pobierz_komunikaty()
+    list(r.strumien("y"))
+    assert r.pobierz_komunikaty() == ["Odpowiada: Gemini"]  # drugi raz nie pyta Groqa
+
+
+def test_ostatnia_porazka_nie_mowi_o_przelaczaniu():
+    r = router(("Groq", True, Udawany(blad=BladMozgu("brak sieci"))))
+    with pytest.raises(BladMozgu):
+        list(r.strumien("x"))
+    assert r.pobierz_komunikaty() == ["Groq: brak sieci"]

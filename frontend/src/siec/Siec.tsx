@@ -18,6 +18,7 @@ import {
   najwazniejsze,
   poziomPrzyblizenia,
   rozsunPodpisy,
+  miejscePodpisu,
   przemnozAlfe,
   przygasKolor,
   sasiedzi,
@@ -28,6 +29,7 @@ import {
 } from './graf'
 
 // Krawędzie strukturalne z oddali bardzo delikatne; pozostałe (po włączeniu „Wszystkie powiązania”) jeszcze słabsze
+const MARGINES_DOLU_PODPISU = 56 // px wolne u dołu płótna na legendę i podpowiedź
 const SZEROKOSC_PELNYCH_KROPEK = 900 // px płótna, od których kropki mają pełny rozmiar
 const SKALA_KROPEK_MIN = 0.45
 const KOLOR_KRAWEDZI: Record<string, string> = {
@@ -220,12 +222,24 @@ export default function Siec({ dane, stanGrafu, onPonow, rodzaje, wszystkiePowia
         ratioRef.current = ratio
         sigma.refresh({ schedule: true })
       }
-      // Podpis stoi nad skupiskiem: w poziomie na jego środku, w pionie tuż nad najwyższym węzłem
+      // Podpis stoi nad skupiskiem (albo pod nim, gdy nad nim są obce węzły): w poziomie na jego środku
+      const g = sigma.getGraph()
+      const naEkranie = new Map<string, { x: number; y: number }>()
+      g.forEachNode((id, atr) => {
+        if (stan.current.widoczneId.has(id)) naEkranie.set(id, sigma.graphToViewport({ x: atr.x as number, y: atr.y as number }))
+      })
       const surowe = skupiska.map((sk) => {
-        const punkty = sk.czlonkowie.map((id) => sigma.graphToViewport({ x: sigma.getGraph().getNodeAttribute(id, 'x'), y: sigma.getGraph().getNodeAttribute(id, 'y') }))
-        const gora = Math.min(...punkty.map((p) => p.y))
+        const swoi = new Set(sk.czlonkowie)
+        const punkty = sk.czlonkowie.map((id) => naEkranie.get(id) ?? sigma.graphToViewport({ x: g.getNodeAttribute(id, 'x'), y: g.getNodeAttribute(id, 'y') }))
+        const obce = [...naEkranie].filter(([id]) => !swoi.has(id)).map(([, p]) => p)
         const srodek = sigma.graphToViewport(sk)
-        return { x: srodek.x, y: Math.max(gora - MARGINES_PODPISU, 44), ...rozmiarPodpisu(sk.nazwa) }
+        const rozmiar = rozmiarPodpisu(sk.nazwa)
+        const y = miejscePodpisu({
+          x: srodek.x, ...rozmiar, margines: MARGINES_PODPISU, obce,
+          gora: Math.min(...punkty.map((p) => p.y)), dol: Math.max(...punkty.map((p) => p.y)),
+          srodek: srodek.y, maksY: el.clientHeight - MARGINES_DOLU_PODPISU,
+        })
+        return { x: srodek.x, y: Math.max(y, 44), ...rozmiar }
       })
       const pozycje = rozsunPodpisy(surowe).map(({ x, y }) => ({ x, y }))
       setKamera((stara) => {

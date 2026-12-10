@@ -10,6 +10,7 @@ import {
   poziomPrzyblizenia,
   przykladySieci,
   rozsunPodpisy,
+  miejscePodpisu,
   srodkiSkupisk,
   folderDokumentu,
   idDokumentowZrodel,
@@ -309,6 +310,15 @@ describe('rozsunięcie dużych skupisk', () => {
 })
 
 describe('przykladySieci', () => {
+  it('krótkie pojęcie małymi literami pokazuje jako skrót (pse → PSE)', () => {
+    const w = przykladySieci({
+      byty: [{ id: 'p:pse', nazwa: 'pse', rodzaj: 'pojecie', obszar: 'projekty', waga: 4 }],
+      relacje: [],
+      statystyki: { byty: 1, relacje: 0, pominiete_byty: 0 },
+    })
+    expect(w[0].tekst).toBe('Co łączy się z PSE?')
+  })
+
   it('wybiera narzędzie, pojęcie i grupę o największej wadze', () => {
     const w = przykladySieci({
       byty: [
@@ -438,5 +448,23 @@ describe('kadrSasiadow', () => {
   it('równo rozłożeni sąsiedzi zostają w kadrze', () => {
     const krag = Array.from({ length: 8 }, (_, i) => ({ id: String(i), x: Math.cos(i) * 0.2, y: Math.sin(i) * 0.2 }))
     expect(kadrSasiadow(srodek, krag)).toHaveLength(8)
+  })
+})
+
+
+describe('miejscePodpisu', () => {
+  const podpis = { x: 100, szer: 80, wys: 20, gora: 200, dol: 300, srodek: 250, maksY: 1000, margines: 6 }
+  it('domyślnie nad skupiskiem', () => {
+    expect(miejscePodpisu({ ...podpis, obce: [] })).toBe(194)
+  })
+  it('pod skupiskiem, gdy nad nim leżą obce węzły (np. narzędzia)', () => {
+    expect(miejscePodpisu({ ...podpis, obce: [{ x: 100, y: 185 }, { x: 120, y: 190 }] })).toBe(326)
+  })
+  it('na środku skupiska, gdy pod nim brak miejsca na płótnie', () => {
+    expect(miejscePodpisu({ ...podpis, maksY: 310, obce: [{ x: 100, y: 185 }] })).toBe(260)
+  })
+  it('zostaje nad, gdy wszędzie indziej jest tłoczniej', () => {
+    const obce = [{ x: 100, y: 185 }, { x: 100, y: 315 }, { x: 110, y: 318 }, { x: 100, y: 250 }, { x: 90, y: 255 }]
+    expect(miejscePodpisu({ ...podpis, obce })).toBe(194)
   })
 })

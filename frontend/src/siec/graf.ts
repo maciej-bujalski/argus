@@ -349,6 +349,22 @@ export function rozsunPodpisy(podpisy: PodpisSkupiska[]): PodpisSkupiska[] {
   return wynik
 }
 
+// Podpis skupiska idzie nad nie, chyba że nad nim leżą węzły spoza skupiska (np. strefa narzędzi w środku sieci):
+// wtedy pod skupisko (jeśli mieści się na płótnie), a w ostateczności na jego środek, na własne węzły.
+// Wygrywa miejsce z najmniejszą liczbą obcych węzłów; przy remisie kolejność: nad, pod, środek. Zwraca y dolnej krawędzi.
+type MiejscePodpisu = {
+  x: number; szer: number; wys: number; gora: number; dol: number; srodek: number; maksY: number; margines: number
+  obce: { x: number; y: number }[]
+}
+
+export function miejscePodpisu({ x, szer, wys, gora, dol, srodek, maksY, margines, obce }: MiejscePodpisu): number {
+  const ile = (y: number) => obce.filter((p) => Math.abs(p.x - x) <= szer / 2 && p.y <= y && p.y >= y - wys).length
+  const kandydaci = [gora - margines, dol + margines + wys, srodek + wys / 2].filter((y, i) => i !== 1 || y <= maksY)
+  let najlepszy = kandydaci[0]
+  for (const y of kandydaci.slice(1)) if (ile(y) < ile(najlepszy)) najlepszy = y
+  return najlepszy
+}
+
 /* ---------- co widać z oddali ---------- */
 
 // Bez wyboru widać tylko krawędzie strukturalne; reszta (dokument -> pojęcie itd.) to szum z oddali
@@ -421,6 +437,9 @@ export function najwazniejsze(dane: GrafDane, n = 8): Set<string> {
 // największa grupa (przy remisie wygrywa nazwa wcześniejsza alfabetycznie, więc wynik jest powtarzalny)
 export type PrzykladSieci = { id: string; tekst: string }
 
+// Pojęcia z indeksu są małymi literami; krótkie (2–4 litery) to zwykle skróty, np. pse, mape
+const nazwaPojecia = (nazwa: string) => (/^\p{Ll}{2,4}$/u.test(nazwa) ? nazwa.toUpperCase() : nazwa)
+
 export function przykladySieci(dane: GrafDane): PrzykladSieci[] {
   const najwiekszy = (rodzaj: RodzajBytu) =>
     dane.byty.filter((b) => b.rodzaj === rodzaj).sort((a, b) => b.waga - a.waga || a.nazwa.localeCompare(b.nazwa, 'pl'))[0]
@@ -428,7 +447,7 @@ export function przykladySieci(dane: GrafDane): PrzykladSieci[] {
   const narzedzie = najwiekszy('narzedzie')
   if (narzedzie) wynik.push({ id: narzedzie.id, tekst: `Gdzie używam ${narzedzie.nazwa}?` })
   const pojecie = najwiekszy('pojecie')
-  if (pojecie) wynik.push({ id: pojecie.id, tekst: `Co łączy się z ${pojecie.nazwa}?` })
+  if (pojecie) wynik.push({ id: pojecie.id, tekst: `Co łączy się z ${nazwaPojecia(pojecie.nazwa)}?` })
   const grupa = najwiekszy('grupa')
   if (grupa) wynik.push({ id: grupa.id, tekst: `Pokaż skupisko ${grupa.nazwa}` })
   return wynik

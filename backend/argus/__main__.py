@@ -18,7 +18,7 @@ from argus.swiat import Swiat
 from argus.wiedza.embeddingi import Embedder, EmbedderHash, EmbedderST
 from argus.wiedza.indeks import Indeks
 from argus.wiedza.skaner import MAKS_ROZMIAR, Pominiete, skanuj
-from argus.wiedza.swiat_indeksu import swiat_z_indeksu
+from argus.wiedza.swiat_indeksu import liczebnik, swiat_z_indeksu
 from argus.wiedza.szukaj import PROG_WEKTOR, Wyszukiwarka, tryb_dla_embeddera
 from argus.wiedza.ustawienia import Ustawienia, wczytaj_ustawienia
 
@@ -146,8 +146,14 @@ def zbuduj_graf_przy_starcie(indeks: Indeks) -> Graf:
         print(f"Ostrzeżenie: nie udało się zbudować grafu wiedzy ({blad}). Sieć będzie pusta.")
         return Graf((), ())
     czas = f"{time.monotonic() - start:.1f}".replace(".", ",")
-    pominiete = f", pominięto {graf.pominiete_byty} bytów (limit)" if graf.pominiete_byty else ""
-    print(f"Graf wiedzy: {len(graf.byty)} bytów, {len(graf.relacje)} relacji ({czas} s){pominiete}.")
+    pominiete = (
+        f", pominięto {liczebnik(graf.pominiete_byty, 'byt', 'byty', 'bytów')} (limit)"
+        if graf.pominiete_byty else ""
+    )
+    print(
+        f"Graf wiedzy: {liczebnik(len(graf.byty), 'byt', 'byty', 'bytów')}, "
+        f"{liczebnik(len(graf.relacje), 'relacja', 'relacje', 'relacji')} ({czas} s){pominiete}."
+    )
     return graf
 
 

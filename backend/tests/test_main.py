@@ -6,6 +6,7 @@ import pytest
 
 from argus import __main__ as glowny
 from argus.__main__ import parsuj_argumenty
+from argus.graf.model import Graf
 from argus.mozg import MozgAtrapa, MozgClaude
 
 
@@ -304,7 +305,7 @@ def test_start_loguje_graf(monkeypatch, tmp_path, capsys):
     glowny.main(_hash(tmp_path))
 
     linia = next(l for l in capsys.readouterr().out.splitlines() if l.startswith("Graf wiedzy:"))
-    assert re.search(r"Graf wiedzy: \d+ bytów, \d+ relacji \(\d+,\d s\)", linia)
+    assert re.search(r"Graf wiedzy: \d+ \w+, \d+ \w+ \(\d+,\d s\)", linia)
 
 
 def test_start_podaje_liczbe_polaczen_z_grafu(monkeypatch, tmp_path):
@@ -335,3 +336,27 @@ def test_blad_grafu_nie_zatrzymuje_startu(monkeypatch, tmp_path, capsys):
     assert klient.get("/api/graf").json()["statystyki"]["byty"] == 0
     swiat = klient.get("/api/swiat").json()
     assert swiat["liczba_wezlow"] > 100 and swiat["liczba_polaczen"] == 0
+
+
+@pytest.mark.parametrize("n, byty, relacje", [
+    (1, "byt", "relacja"), (2, "byty", "relacje"), (5, "bytów", "relacji"),
+    (12, "bytów", "relacji"), (22, "byty", "relacje"), (203, "byty", "relacje"),
+])
+def test_log_grafu_odmienia_liczebniki(monkeypatch, capsys, n, byty, relacje):
+    from argus.graf.model import Byt, Relacja
+
+    graf = Graf(tuple(Byt(f"d:{i}", "x", "dokument", "wiedza", 1) for i in range(n)),
+                tuple(Relacja(f"d:{i}", "d:0", "podobny") for i in range(n)))
+    monkeypatch.setattr(glowny, "zbuduj_graf", lambda indeks: graf)
+
+    glowny.zbuduj_graf_przy_starcie(None)
+
+    assert f"Graf wiedzy: {n} {byty}, {n} {relacje} (" in capsys.readouterr().out
+
+
+def test_log_grafu_podaje_pominiete_byty(monkeypatch, capsys):
+    monkeypatch.setattr(glowny, "zbuduj_graf", lambda indeks: Graf((), (), pominiete_byty=5))
+
+    glowny.zbuduj_graf_przy_starcie(None)
+
+    assert "pominięto 5 bytów (limit)" in capsys.readouterr().out

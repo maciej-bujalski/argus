@@ -16,7 +16,7 @@ INTERNET = Wezel("internet", "Internet", "wiedza spoza Twojego świata", "intern
                  ("internet", "wiadomosci", "szukaj"))
 
 
-def _liczebnik(n: int, jeden: str, kilka: str, wiele: str) -> str:
+def liczebnik(n: int, jeden: str, kilka: str, wiele: str) -> str:
     if n == 1:
         return f"{n} {jeden}"
     if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
@@ -25,11 +25,11 @@ def _liczebnik(n: int, jeden: str, kilka: str, wiele: str) -> str:
 
 
 def odmiana_dokumentow(n: int) -> str:
-    return _liczebnik(n, "dokument", "dokumenty", "dokumentów")
+    return liczebnik(n, "dokument", "dokumenty", "dokumentów")
 
 
 def _odmiana_fragmentow(n: int) -> str:
-    return _liczebnik(n, "fragment", "fragmenty", "fragmentów")
+    return liczebnik(n, "fragment", "fragmenty", "fragmentów")
 
 
 def _slug(nazwa: str) -> str:

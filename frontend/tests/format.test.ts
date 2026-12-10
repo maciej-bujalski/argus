@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { liczba, liczbaDz, odmiana } from '../src/format'
+import { DLUGA_ODPOWIEDZ, dlugaOdpowiedz, liczba, liczbaDz, odmiana } from '../src/format'
 
 // Intl wstawia twardą spację (U+00A0) lub wąską (U+202F), więc normalizujemy
 const norm = (s: string) => s.replace(/[  ]/g, ' ')
@@ -33,5 +33,16 @@ describe('odmiana', () => {
     expect(odmiana(5, FORMY)).toBe('fragmentów')
     expect(odmiana(208, FORMY)).toBe('fragmentów')
     expect(odmiana(111, FORMY)).toBe('fragmentów')
+  })
+})
+
+describe('dlugaOdpowiedz', () => {
+  it('krótka odpowiedź zostaje dużym napisem pod rdzeniem', () => {
+    expect(dlugaOdpowiedz('Dzień dobry, sir. Rdzeń gotowy.')).toBe(false)
+    expect(dlugaOdpowiedz('')).toBe(false)
+  })
+  it('długa odpowiedź przechodzi w tryb czytania (mniejsza czcionka, przewijanie)', () => {
+    expect(dlugaOdpowiedz('a'.repeat(DLUGA_ODPOWIEDZ))).toBe(false)
+    expect(dlugaOdpowiedz('a'.repeat(DLUGA_ODPOWIEDZ + 1))).toBe(true)
   })
 })

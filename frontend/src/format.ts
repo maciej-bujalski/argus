@@ -20,3 +20,9 @@ export function podzielOdnosniki(tekst: string): (string | number)[] {
     .map((czesc, i) => (i % 2 === 1 ? Number(czesc) : czesc))
     .filter((czesc) => czesc !== '')
 }
+
+/** Powyżej tylu znaków odpowiedź nie mieści się jako napis pod rdzeniem: przechodzi w tryb
+ * czytania (mniejsza czcionka, tło, przewijanie), żeby nie nachodziła na scenę. */
+export const DLUGA_ODPOWIEDZ = 180
+
+export const dlugaOdpowiedz = (tekst: string): boolean => tekst.length > DLUGA_ODPOWIEDZ

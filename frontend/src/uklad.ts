@@ -6,8 +6,15 @@
 const LUKA_PRZODU = (35 * Math.PI) / 180
 const X_MAX = 3.1
 const Z_MAX = 2.0
+// Układ jest strojony i sprawdzany (e2e) dla 7 węzłów; przy mniejszej liczbie węzły zajmują
+// rozłożone równo miejsca z tego układu, więc etykiety nie mogą na siebie nachodzić.
+const MIEJSCA = 7
 
 export function pozycjaWezla(indeks: number, ile: number): [number, number, number] {
+  if (ile < MIEJSCA) {
+    const miejsce = ile === 1 ? MIEJSCA - 1 : Math.round((indeks * (MIEJSCA - 1)) / (ile - 1))
+    return pozycjaWezla(miejsce, MIEJSCA)
+  }
   const zakres = Math.PI * 2 - 2 * LUKA_PRZODU
   const kat = Math.PI / 2 + LUKA_PRZODU + ((indeks + 0.5) / ile) * zakres
   const promien = 1 + (indeks % 3) * 0.02 // lekkie zróżnicowanie odległości

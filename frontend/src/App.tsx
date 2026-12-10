@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import Scena from './Scena'
 import { Luk, Oscyloskop, Panel, Widmo, useFps } from './hud/elementy'
 import { powiedz, syntezaDostepna, useRozpoznawanie } from './glos'
-import { liczba, liczbaDz, odmiana } from './format'
+import { dlugaOdpowiedz, liczba, liczbaDz, odmiana } from './format'
 import { usePolaczenie } from './polaczenie'
 import { kolorObszaru } from './uklad'
 import { PodgladZrodla, TekstZOdnosnikami, Zrodla } from './hud/Zrodla'
@@ -61,6 +61,12 @@ export default function App() {
   odpRef.current = odpowiedz
   const koniecRef = useRef(p.mowienieKoniec)
   koniecRef.current = p.mowienieKoniec
+  // Długa odpowiedź przewija się w polu; podczas pisania trzymamy widok na ostatniej linii
+  const odpPoleRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    const pole = odpPoleRef.current
+    if (pole) pole.scrollTop = pole.scrollHeight
+  }, [pokazane])
   useEffect(() => {
     if (wymiany === 0) return
     void powiedz(odpRef.current).then(() => koniecRef.current())
@@ -267,7 +273,7 @@ export default function App() {
       {/* dół: rozmowa */}
       <section className="rozmowa">
         {pytanie && <p className="ty"><span>Ty ›</span> {pytanie}</p>}
-        <p className={`odp ${blad ? 'blad' : ''}`}>
+        <p ref={odpPoleRef} className={`odp ${blad ? 'blad' : ''} ${dlugaOdpowiedz(tekstOdp) ? 'dluga' : ''}`}>
           <TekstZOdnosnikami
             tekst={tekstOdp.slice(0, pokazane)}
             zrodla={zrodla}

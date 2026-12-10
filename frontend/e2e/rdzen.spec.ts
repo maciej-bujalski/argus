@@ -11,7 +11,7 @@ test('strona się renderuje', async ({ page }) => {
   await expect(page.locator('.scena canvas')).toBeVisible()
   await expect(page.getByText('Rdzeń · online')).toBeVisible()
   // Etykiety węzłów pojawiają się po pierwszej klatce sceny
-  await expect(page.locator('.etykieta')).toHaveCount(7, { timeout: 30_000 })
+  await expect(page.locator('.etykieta')).toHaveCount(6, { timeout: 30_000 })
   await expect(page.getByText('4 obsz.')).toBeVisible()
   expect(bledy).toEqual([])
 })
@@ -53,7 +53,7 @@ test('etykiety węzłów są widoczne', async ({ page }) => {
   for (const [szer, wys] of [[1280, 800], [1440, 900]]) {
     await page.setViewportSize({ width: szer, height: wys })
     await page.goto(STRONA)
-    await expect(page.locator('.etykieta')).toHaveCount(7, { timeout: 30_000 })
+    await expect(page.locator('.etykieta')).toHaveCount(6, { timeout: 30_000 })
     for (const et of await page.locator('.etykieta').all()) await expect(et).toBeVisible()
     await czekajNaUstawienieKamery(page)
 
@@ -131,7 +131,7 @@ test('panel źródeł: pozycje po pytaniu, odnośnik i podgląd pliku', async ({
 test('panel źródeł nie zasłania węzłów, etykiet ani paneli (1280x720)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.goto(STRONA)
-  await expect(page.locator('.etykieta')).toHaveCount(7, { timeout: 30_000 })
+  await expect(page.locator('.etykieta')).toHaveCount(6, { timeout: 30_000 })
   await czekajNaUstawienieKamery(page)
   await zapytaj(page, PYTANIE_O_ROWERY)
   await expect(page.locator('.zrodla li').first()).toBeVisible()

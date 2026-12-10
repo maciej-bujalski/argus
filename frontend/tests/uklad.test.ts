@@ -31,6 +31,17 @@ describe('pozycjaWezla', () => {
     for (const i of [2, 4]) expect(Math.abs(pozycjaWezla(i, 7)[0])).toBeGreaterThan(2.6)
   })
 
+  it('przy mniej niż 7 węzłach używa miejsc z układu 7 (sprawdzonych na kolizje etykiet)', () => {
+    const miejsca7 = new Set(Array.from({ length: 7 }, (_, i) => pozycjaWezla(i, 7).join(',')))
+    for (let ile = 1; ile <= 6; ile++) {
+      const poz = Array.from({ length: ile }, (_, i) => pozycjaWezla(i, ile).join(','))
+      expect(new Set(poz).size).toBe(ile)
+      for (const p of poz) expect(miejsca7.has(p)).toBe(true)
+    }
+    // ostatni węzeł (Internet) zawsze w tym samym miejscu
+    expect(pozycjaWezla(3, 4)).toEqual(pozycjaWezla(6, 7))
+  })
+
   it('środek przodu (pod rdzeniem) zostaje wolny', () => {
     for (let i = 0; i < 7; i++) {
       const [x, y] = pozycjaWezla(i, 7)

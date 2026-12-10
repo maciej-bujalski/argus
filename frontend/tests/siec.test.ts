@@ -3,6 +3,7 @@ import {
   etykietaDokumentu,
   etykietaWidoczna,
   jasnoscSkupisk,
+  kadrSasiadow,
   krawedzWidoczna,
   liczWidoczneKrawedzie,
   najwazniejsze,
@@ -341,5 +342,22 @@ describe('etykiety wg przybliżenia', () => {
 describe('najwazniejsze', () => {
   it('n najcięższych bytów niebędących dokumentami ani grupami', () => {
     expect(najwazniejsze(dane, 2)).toEqual(new Set(['p:model-prognoz', 'p:prognoz-popyt']))
+  })
+})
+
+describe('kadrSasiadow', () => {
+  const srodek = { x: 0, y: 0 }
+  it('pomija sąsiadów daleko poza resztą (inne skupiska), żeby kamera nie oddalała się do całego grafu', () => {
+    const blisko = ['a', 'b', 'c', 'd', 'e'].map((id, i) => ({ id, x: 0.02 * (i + 1), y: 0.01 }))
+    const wynik = kadrSasiadow(srodek, [...blisko, { id: 'daleko', x: 0.9, y: 0.8 }])
+    expect(wynik).toEqual(['a', 'b', 'c', 'd', 'e'])
+  })
+  it('przy kilku sąsiadach zostawia wszystkich', () => {
+    const kilku = [{ id: 'a', x: 0.01, y: 0 }, { id: 'b', x: 0.9, y: 0.9 }, { id: 'c', x: -0.5, y: 0 }]
+    expect(kadrSasiadow(srodek, kilku)).toEqual(['a', 'b', 'c'])
+  })
+  it('równo rozłożeni sąsiedzi zostają w kadrze', () => {
+    const krag = Array.from({ length: 8 }, (_, i) => ({ id: String(i), x: Math.cos(i) * 0.2, y: Math.sin(i) * 0.2 }))
+    expect(kadrSasiadow(srodek, krag)).toHaveLength(8)
   })
 })

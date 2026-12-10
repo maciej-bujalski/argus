@@ -12,6 +12,7 @@ import {
   etykietaWidoczna,
   idDokumentowZrodel,
   jasnoscSkupisk,
+  kadrSasiadow,
   krawedzWidoczna,
   liczWidoczneKrawedzie,
   najwazniejsze,
@@ -230,12 +231,19 @@ export default function Siec({ dane, stanGrafu, onPonow, rodzaje, wszystkiePowia
     sigmaRef.current?.refresh()
   }, [widoczneId, zrodlaId, sasiedziId, wybrany, najechany, sasiedziNajechanego, aktywne, wszystkiePowiazania])
 
-  // Po wyborze kamera obejmuje wybrany byt z sąsiadami, więc etykiety sąsiadów nie uciekają za krawędź płótna
+  // Po wyborze kamera obejmuje wybrany byt z bliskimi sąsiadami, więc ich etykiety nie uciekają za krawędź
+  // płótna ani nie zlewają się przy pełnym oddaleniu (dalecy sąsiedzi: patrz kadrSasiadow)
   useEffect(() => {
     const sigma = sigmaRef.current
     if (!sigma || !wybrany || !sigma.getGraph().hasNode(wybrany)) return
+    const srodek = sigma.getNodeDisplayData(wybrany)
+    if (!srodek) return
     // Sąsiedzi ukryci filtrem nie mają być w kadrze (zostawiliby pustą przestrzeń)
-    kadruj(sigma, [wybrany, ...[...sasiedziId].filter((id) => widoczneId.has(id))], 0.3)
+    const punkty = [...sasiedziId]
+      .filter((id) => widoczneId.has(id))
+      .map((id) => ({ id, d: sigma.getNodeDisplayData(id) }))
+      .flatMap(({ id, d }) => (d ? [{ id, x: d.x, y: d.y }] : []))
+    kadruj(sigma, [wybrany, ...kadrSasiadow(srodek, punkty)], 0.3)
   }, [wybrany, sasiedziId, widoczneId])
 
   // Esc odznacza byt; w fazie przechwytywania, żeby zamknięcie podglądu (dialog) nie odznaczało przy okazji

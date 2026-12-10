@@ -286,6 +286,17 @@ export function jasnoscSkupisk(ratio: number): number {
   return Math.round(Math.min(1, Math.max(0, t)) * 100) / 100
 }
 
+// Sąsiedzi, których obejmuje kamera po wyborze: bez tych dużo dalej niż reszta (np. podobny dokument
+// w innym skupisku), bo jeden taki sąsiad oddalałby kamerę do całego grafu i podpisy zlewałyby się
+// w środku. Dalecy sąsiedzi zostają na liście w panelu „Wybrany byt” i na krawędziach płótna.
+export function kadrSasiadow(srodek: { x: number; y: number }, sasiedzi: { id: string; x: number; y: number }[]): string[] {
+  if (sasiedzi.length <= 3) return sasiedzi.map((s) => s.id)
+  const odl = sasiedzi.map((s) => Math.hypot(s.x - srodek.x, s.y - srodek.y))
+  const posortowane = [...odl].sort((a, b) => a - b)
+  const mediana = posortowane[posortowane.length >> 1]
+  return sasiedzi.filter((_, i) => odl[i] <= 2.5 * mediana).map((s) => s.id)
+}
+
 // Najcięższe byty poza dokumentami i grupami: podpisane już z oddali
 export function najwazniejsze(dane: GrafDane, n = 8): Set<string> {
   const kandydaci = dane.byty.filter((b) => b.rodzaj !== 'dokument' && b.rodzaj !== 'grupa')

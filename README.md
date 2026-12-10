@@ -149,7 +149,7 @@ Byty (pięć rodzajów):
 
 - **grupa**: podfolder drugiego poziomu (np. „Rowery miejskie” w „Projekty”) albo folder najwyższego poziomu,
   w którym leżą luźne pliki (np. „Notatki”);
-- **dokument**: jeden plik z indeksu (wielkość węzła rośnie z liczbą fragmentów);
+- **dokument**: jeden plik z indeksu (małe, prawie jednakowe węzły; wyróżniają się grupy i częste byty);
 - **narzędzie**: technologia z wbudowanego słownika (Python, SQL, dbt, Docker i podobne), znajdowana jako
   całe słowo, więc „SQL” nie trafia w „PostgreSQL”, a „Git” w „GitHub”;
 - **pojęcie**: fraza do trzech słów, wybrana przez TF-IDF, z odmianą sprowadzoną do jednego klucza
@@ -167,8 +167,15 @@ ten sam indeks daje ten sam JSON. Do aplikacji trafia przez `GET /api/graf`
 log startowy. Powyżej 300 bytów graf jest przycinany do najważniejszych, a liczba pominiętych trafia
 do `statystyki.pominiete_byty`.
 
+Układ: każda grupa startuje w swoim miejscu na okręgu, jej dokumenty wokół niej, a pozostałe byty przy swoich
+dokumentach; potem ForceAtlas2 (tryb LinLog) i usunięcie nakładania węzłów (noverlap). Układ jest powtarzalny,
+więc z oddali widać skupiska grup z podpisami. Z oddali płótno pokazuje tylko krawędzie `zawiera`, `podobny`
+i `odwoluje_sie` oraz podpisy kilku najważniejszych bytów; podpisy narzędzi, pojęć i dokumentów pojawiają się
+po przybliżeniu, a pozostałe krawędzie po najechaniu lub wybraniu bytu (albo po włączeniu „Wszystkie powiązania”).
+
 W widoku: filtry rodzajów bytów, wyszukiwarka, panel „Wybrany byt” z sąsiadami i przyciskiem „Podgląd”
-dokumentu oraz podświetlenie dokumentów, z których powstała ostatnia odpowiedź.
+dokumentu, podświetlenie dokumentów, z których powstała ostatnia odpowiedź, przyciski +/−/„Dopasuj”, legenda
+kolorów i Esc do odznaczenia bytu. Klik w podpis skupiska przybliża kamerę na tę grupę.
 
 ### Jakość wyciągania bytów
 

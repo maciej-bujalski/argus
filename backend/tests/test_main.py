@@ -14,7 +14,7 @@ def test_domyslne_argumenty():
     a = parsuj_argumenty([])
 
     assert a.demo is True
-    assert a.mozg == "lokalny"  # Claude tylko na wyraźne życzenie: nie zużywa limitu subskrypcji
+    assert a.mozg is None  # bez flagi: zapisany wybór z HUD, a na początku lokalny
     assert a.model is None  # każdy mózg ma własny domyślny model
     assert a.port == 8765
     assert a.embedder == "st"
@@ -121,11 +121,12 @@ def test_embedder_st_bez_biblioteki_wraca_do_hash(monkeypatch, capsys):
     assert "hash" in capsys.readouterr().out
 
 
-def test_fabryka_mozgu_wedlug_argumentow():
+def test_fabryka_mozgu_wedlug_argumentow(tmp_path):
     swiat = glowny.generuj_swiat_demo()
     atrapa = glowny.zbuduj_fabryke(parsuj_argumenty(["--mozg", "atrapa"]), swiat)()
     claude = glowny.zbuduj_fabryke(parsuj_argumenty(["--mozg", "claude", "--model", "opus"]), swiat)()
-    domyslny = glowny.zbuduj_fabryke(parsuj_argumenty([]), swiat)()
+    # Claude tylko na wyraźne życzenie: nie zużywa limitu subskrypcji
+    domyslny = glowny.zbuduj_fabryke(parsuj_argumenty(["--katalog", str(tmp_path)]), swiat)()
 
     assert isinstance(domyslny, MozgLokalny)
     assert isinstance(atrapa, MozgAtrapa)
@@ -374,3 +375,22 @@ def test_log_grafu_podaje_pominiete_byty(monkeypatch, capsys):
     glowny.zbuduj_graf_przy_starcie(None)
 
     assert "pominięto 5 bytów (limit)" in capsys.readouterr().out
+
+
+def test_bez_flagi_mozg_z_zapisanego_wyboru_a_flaga_ma_pierwszenstwo(tmp_path):
+    swiat = glowny.generuj_swiat_demo()
+    (tmp_path / "mozg.json").write_text('{"mozg": "ollama"}')
+    zapisany = glowny.zbuduj_wybor(parsuj_argumenty(["--katalog", str(tmp_path)]), swiat)
+    z_flagi = glowny.zbuduj_wybor(parsuj_argumenty(["--katalog", str(tmp_path), "--mozg", "lokalny"]), swiat)
+
+    assert zapisany.aktualny == "ollama"
+    assert z_flagi.aktualny == "lokalny"
+
+
+def test_atrapa_w_wyborze_tylko_na_zyczenie(tmp_path):
+    swiat = glowny.generuj_swiat_demo()
+    zwykly = glowny.zbuduj_wybor(parsuj_argumenty(["--katalog", str(tmp_path)]), swiat)
+    testowy = glowny.zbuduj_wybor(parsuj_argumenty(["--katalog", str(tmp_path), "--mozg", "atrapa"]), swiat)
+
+    assert list(zwykly.tworcy) == ["lokalny", "ollama", "claude"]
+    assert "atrapa" in testowy.tworcy

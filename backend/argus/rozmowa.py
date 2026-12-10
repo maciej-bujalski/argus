@@ -266,6 +266,10 @@ class Rozmowa:
                 # kolejny kawałek z podprocesu, więc trzeba mu go odciąć od zewnątrz
                 self.mozg.przerwij()
 
+    def zmien_mozg(self, mozg: Mozg) -> None:
+        """Nowy mózg od kolejnego pytania (wołający pilnuje, żeby nie w trakcie odpowiedzi)."""
+        self.mozg = mozg
+
     async def mowienie_koniec(self) -> None:
         if self.stan != "mowie":
             return

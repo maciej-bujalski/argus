@@ -21,6 +21,7 @@ from argus.mozg import Mozg
 from argus.rozmowa import Rozmowa
 from argus.swiat import Swiat
 from argus.wiedza.szukaj import Wyszukiwarka
+from argus.wybor_mozgu import OPISY, WyborMozgu
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +50,9 @@ def utworz_aplikacje(
     frontend: Path | None = None,
     wyszukiwarka: Wyszukiwarka | None = None,
     graf: Graf | None = None,
+    wybor_mozgu: WyborMozgu | None = None,
 ) -> FastAPI:
+    """wybor_mozgu: gdy podany, HUD może przełączać mózg (zdarzenie i polecenie `mozg`)."""
     app = FastAPI(title="A.R.G.U.S")
     # Ochrona przed DNS rebindingiem: obca nazwa w nagłówku Host dostaje 400
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(HOSTY_LOKALNE))
@@ -120,6 +123,45 @@ def utworz_aplikacje(
             }
         )
 
+        async def wyslij_mozg() -> None:
+            # Sprawdzenie Ollamy to zapytanie HTTP: poza pętlą zdarzeń
+            opcje = await asyncio.to_thread(wybor_mozgu.opcje)
+            await wyslij({"typ": "mozg", "aktualny": aktualny_mozg, "opcje": opcje})
+
+        async def zmien_mozg(nazwa: object) -> None:
+            nonlocal aktualny_mozg
+            if wybor_mozgu is None:
+                await wyslij({"typ": "blad", "tekst": "Zmiana mózgu jest niedostępna."})
+                return
+            if rozmowa.stan == "mysle":
+                await wyslij({"typ": "blad", "tekst": "Zmiana mózgu możliwa po odpowiedzi."})
+                return
+            if not isinstance(nazwa, str):
+                await wyslij({"typ": "blad", "tekst": "Nieznany mózg."})
+                return
+            try:
+                await asyncio.to_thread(wybor_mozgu.ustaw, nazwa)
+            except ValueError as e:
+                await wyslij({"typ": "blad", "tekst": str(e)})
+                return
+            rozmowa.zmien_mozg(wybor_mozgu.utworz(nazwa))
+            aktualny_mozg = nazwa
+            etykieta, opis = OPISY.get(nazwa, (nazwa, ""))
+            await wyslij_mozg()
+            await wyslij(
+                {
+                    "typ": "dziennik",
+                    "czas": time.strftime("%H:%M:%S"),
+                    "tekst": f"Mózg: {etykieta} ({opis})" if opis else f"Mózg: {etykieta}",
+                    "rodzaj": "ok",
+                }
+            )
+
+        # Mózg tego połączenia (inna karta może w tym czasie wybrać inny)
+        aktualny_mozg = wybor_mozgu.aktualny if wybor_mozgu else None
+        if wybor_mozgu is not None:
+            await wyslij_mozg()
+
         try:
             while True:
                 ramka = await ws.receive()
@@ -145,6 +187,8 @@ def utworz_aplikacje(
                     await rozmowa.reset()
                 elif typ == "mowienie_koniec":
                     await rozmowa.mowienie_koniec()
+                elif typ == "mozg":
+                    await zmien_mozg(wiadomosc.get("nazwa"))
                 else:
                     await wyslij({"typ": "blad", "tekst": "Nieznane polecenie."})
         finally:

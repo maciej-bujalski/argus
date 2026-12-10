@@ -346,3 +346,69 @@ def test_api_graf_bez_grafu():
 def test_api_graf_obce_pochodzenie():
     r = _klient().get("/api/graf", headers={"Sec-Fetch-Site": "cross-site"})
     assert r.status_code == 403
+
+
+def _klient_z_wyborem(tmp_path, sprawdz=None):
+    from argus.mozg import MozgLokalny
+    from argus.wybor_mozgu import WyborMozgu
+
+    wybor = WyborMozgu(
+        tworcy={"atrapa": MozgAtrapa, "lokalny": MozgLokalny, "claude": MozgAtrapa},
+        domyslny="atrapa",
+        plik=tmp_path / "mozg.json",
+        sprawdz=sprawdz or {"claude": lambda: "Brak programu claude"},
+    )
+    app = utworz_aplikacje(wybor.utworz, generuj_swiat_demo(), wybor_mozgu=wybor)
+    return KlientLokalny(app, base_url="http://localhost"), wybor
+
+
+def _do_zdarzenia(ws, typ):
+    while True:
+        z = ws.receive_json()
+        if z["typ"] == typ:
+            return z
+
+
+def test_ws_przy_polaczeniu_wysyla_aktualny_mozg_i_opcje(tmp_path):
+    klient, _ = _klient_z_wyborem(tmp_path)
+    with klient.websocket_connect("/ws") as ws:
+        z = _do_zdarzenia(ws, "mozg")
+    assert z["aktualny"] == "atrapa"
+    opcje = {o["nazwa"]: o for o in z["opcje"]}
+    assert opcje["lokalny"]["dostepny"] is True
+    assert opcje["claude"] == {**opcje["claude"], "dostepny": False, "powod": "Brak programu claude"}
+
+
+def test_ws_zmiana_mozgu_dziala_od_kolejnego_pytania_i_jest_zapamietana(tmp_path):
+    klient, wybor = _klient_z_wyborem(tmp_path)
+    with klient.websocket_connect("/ws") as ws:
+        _do_zdarzenia(ws, "mozg")
+        ws.send_json({"typ": "mozg", "nazwa": "lokalny"})
+        z = _do_zdarzenia(ws, "mozg")
+        assert z["aktualny"] == "lokalny"
+        assert "Lokalny" in _do_zdarzenia(ws, "dziennik")["tekst"]
+
+        ws.send_json({"typ": "zapytaj", "tekst": "Co słychać w kosmosie?"})
+        odpowiedz = _do_zdarzenia(ws, "odpowiedz")
+    assert not odpowiedz["tekst"].startswith("Do usług")  # już nie atrapa
+    assert wybor.aktualny == "lokalny"
+    assert (tmp_path / "mozg.json").exists()
+
+
+@pytest.mark.parametrize("nazwa", ["claude", "gpt", 5, None])
+def test_ws_niedostepny_albo_nieznany_mozg_to_blad(tmp_path, nazwa):
+    klient, wybor = _klient_z_wyborem(tmp_path)
+    with klient.websocket_connect("/ws") as ws:
+        _do_zdarzenia(ws, "mozg")
+        ws.send_json({"typ": "mozg", "nazwa": nazwa})
+        blad = _do_zdarzenia(ws, "blad")
+    assert blad["tekst"]
+    assert wybor.aktualny == "atrapa"
+
+
+def test_ws_bez_wyboru_zmiana_mozgu_to_blad():
+    with _klient().websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.receive_json()
+        ws.send_json({"typ": "mozg", "nazwa": "lokalny"})
+        assert ws.receive_json()["typ"] == "blad"

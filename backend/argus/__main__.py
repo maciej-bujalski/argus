@@ -12,7 +12,7 @@ from pathlib import Path
 from argus.demo import generuj_swiat_demo, ustawienia_demo
 from argus.graf.budowa import zbuduj_graf
 from argus.graf.model import Graf
-from argus.mozg import MODEL_OLLAMY, Mozg, MozgAtrapa, MozgClaude, MozgLokalny, MozgOllama
+from argus.mozg import ADRES_OLLAMY, MODEL_OLLAMY, Mozg, MozgAtrapa, MozgClaude, MozgLokalny, MozgOllama
 from argus.serwer import utworz_aplikacje
 from argus.swiat import Swiat
 from argus.wiedza.embeddingi import Embedder, EmbedderHash, EmbedderST
@@ -21,6 +21,7 @@ from argus.wiedza.skaner import MAKS_ROZMIAR, Pominiete, skanuj
 from argus.wiedza.swiat_indeksu import liczebnik, swiat_z_indeksu
 from argus.wiedza.szukaj import PROG_WEKTOR, Wyszukiwarka, tryb_dla_embeddera
 from argus.wiedza.ustawienia import Ustawienia, wczytaj_ustawienia
+from argus.wybor_mozgu import WyborMozgu, sprawdz_claude, sprawdz_ollame
 
 # <repo>/backend/argus/__main__.py -> <repo>/frontend/dist
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -38,8 +39,9 @@ def parsuj_argumenty(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--mozg",
         choices=["lokalny", "ollama", "claude", "atrapa"],
-        default="lokalny",
-        help="lokalny: cytuje Twoje dokumenty bez modelu; ollama: model lokalny w Ollamie (domyślnie Bielik); "
+        default=None,
+        help="mózg na start (bez flagi: ostatnio wybrany w HUD, a na początku lokalny). "
+        "lokalny: cytuje Twoje dokumenty bez modelu; ollama: model lokalny w Ollamie (domyślnie Bielik); "
         "claude: Claude Code CLI (zużywa limit subskrypcji)",
     )
     parser.add_argument(
@@ -63,17 +65,26 @@ def parsuj_argumenty(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def zbuduj_fabryke(args: argparse.Namespace, swiat: Swiat) -> Callable[[], Mozg]:
-    def fabryka() -> Mozg:
-        if args.mozg == "atrapa":
-            return MozgAtrapa()
-        if args.mozg == "lokalny":
-            return MozgLokalny()
-        if args.mozg == "ollama":
-            return MozgOllama(model=args.model or MODEL_OLLAMY, wlasciciel=swiat.wlasciciel)
-        return MozgClaude(model=args.model or "sonnet", wlasciciel=swiat.wlasciciel)
+def zbuduj_wybor(args: argparse.Namespace, swiat: Swiat) -> WyborMozgu:
+    """Mózgi do wyboru w HUD. --model dotyczy mózgu z --mozg; pozostałe mają swoje domyślne modele."""
+    model_ollamy = args.model if args.mozg == "ollama" and args.model else MODEL_OLLAMY
+    model_claude = args.model if args.mozg == "claude" and args.model else "sonnet"
+    tworcy: dict[str, Callable[[], Mozg]] = {
+        "lokalny": MozgLokalny,
+        "ollama": lambda: MozgOllama(model=model_ollamy, wlasciciel=swiat.wlasciciel),
+        "claude": lambda: MozgClaude(model=model_claude, wlasciciel=swiat.wlasciciel),
+    }
+    if args.mozg == "atrapa":
+        tworcy["atrapa"] = MozgAtrapa  # tylko na wyraźne życzenie (testy e2e)
+    sprawdz = {"ollama": lambda: sprawdz_ollame(ADRES_OLLAMY, model_ollamy), "claude": sprawdz_claude}
+    plik = args.katalog / "mozg.json"
+    if args.mozg:
+        return WyborMozgu(tworcy, args.mozg, plik, sprawdz)
+    return WyborMozgu.z_pliku(tworcy, plik, "lokalny", sprawdz=sprawdz)
 
-    return fabryka
+
+def zbuduj_fabryke(args: argparse.Namespace, swiat: Swiat) -> Callable[[], Mozg]:
+    return zbuduj_wybor(args, swiat).utworz
 
 
 ROZMIAR_MODELI = {"BAAI/bge-m3": "~2,2 GB", "intfloat/multilingual-e5-small": "~0,5 GB"}
@@ -222,7 +233,8 @@ def main(argv: list[str] | None = None) -> None:
     args = parsuj_argumenty(argv)
     swiat, wyszukiwarka, graf = przygotuj_swiat(args)
     frontend = DIST if DIST.is_dir() else None
-    app = utworz_aplikacje(zbuduj_fabryke(args, swiat), swiat, frontend, wyszukiwarka, graf)
+    wybor = zbuduj_wybor(args, swiat)
+    app = utworz_aplikacje(wybor.utworz, swiat, frontend, wyszukiwarka, graf, wybor_mozgu=wybor)
     # Tylko localhost: asystent zna dane osobiste, nie wystawiamy go do sieci.
     # Krótki limit zamykania: otwarte WebSockety nie mogą blokować Ctrl+C.
     uvicorn.run(app, host="127.0.0.1", port=args.port, timeout_graceful_shutdown=2)

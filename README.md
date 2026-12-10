@@ -146,7 +146,8 @@ Widok Sieć pokazuje graf wiedzy z indeksu. Węzły to **byty**, krawędzie to *
 
 Byty (pięć rodzajów):
 
-- **grupa**: folder najwyższego poziomu (np. „Projekty”);
+- **grupa**: podfolder drugiego poziomu (np. „Rowery miejskie” w „Projekty”) albo folder najwyższego poziomu,
+  w którym leżą luźne pliki (np. „Notatki”);
 - **dokument**: jeden plik z indeksu (wielkość węzła rośnie z liczbą fragmentów);
 - **narzędzie**: technologia z wbudowanego słownika (Python, SQL, dbt, Docker i podobne), znajdowana jako
   całe słowo, więc „SQL” nie trafia w „PostgreSQL”, a „Git” w „GitHub”;
@@ -161,7 +162,7 @@ oraz `wspolwystepuje` (dwa byty często razem w tych samych dokumentach).
 
 Graf buduje się przy starcie z samego indeksu (który ma już zamaskowane dane wrażliwe), deterministycznie:
 ten sam indeks daje ten sam JSON. Do aplikacji trafia przez `GET /api/graf`
-(`{byty, relacje, statystyki}`). Świat demo daje 203 byty i 399 relacji (35 dokumentów), tyle, ile wypisuje
+(`{byty, relacje, statystyki}`). Świat demo daje 201 bytów i 402 relacje (35 dokumentów), tyle, ile wypisuje
 log startowy. Powyżej 300 bytów graf jest przycinany do najważniejszych, a liczba pominiętych trafia
 do `statystyki.pominiete_byty`.
 
@@ -192,7 +193,7 @@ Znane ograniczenia:
   pomijają część narzędzi, które są w tekście, więc precyzja jest trochę zaniżona.
 - Odmiana zmieniająca się przed 5. literą słowa rozdziela pojęcie na dwa (np. „grupa” i „grupę”).
 
-Ocenę powtarzasz poleceniem `python -m argus.graf.ocena` (w `backend/`).
+Ocenę powtarzasz poleceniem `uv run python -m argus.graf.ocena` (w `backend/`).
 
 ## Wymagania
 
@@ -246,7 +247,7 @@ cd frontend && npx playwright test   # testy e2e w Chromium (albo: make e2e)
 
 Testy backendu domyślnie pomijają testy z markerem `model` (wymagają pobranego modelu): `uv run pytest -m model`.
 
-Zestawy: 392 testy backendu (pytest), 71 testów jednostkowych frontendu (vitest) i 8 testów e2e (Playwright).
+Zestawy: 395 testów backendu (pytest), 75 testów jednostkowych frontendu (vitest) i 10 testów e2e (Playwright).
 
 Testy e2e same startują backend z atrapą i Vite na osobnych portach (8766/8767 i 5181/5182), więc nie
 przeszkadzają włączonemu `make dev`. Zrzuty i GIF do README

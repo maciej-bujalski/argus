@@ -1,4 +1,4 @@
-"""Punkt wejścia: uv run argus [--mozg lokalny|claude|atrapa] [--model sonnet] [--port 8765]
+"""Punkt wejścia: uv run argus [--mozg lokalny|ollama|claude|atrapa] [--model NAZWA] [--port 8765]
 [--demo|--no-demo] [--embedder hash|st] [--katalog ~/.argus]."""
 
 import argparse
@@ -12,7 +12,7 @@ from pathlib import Path
 from argus.demo import generuj_swiat_demo, ustawienia_demo
 from argus.graf.budowa import zbuduj_graf
 from argus.graf.model import Graf
-from argus.mozg import Mozg, MozgAtrapa, MozgClaude, MozgLokalny
+from argus.mozg import MODEL_OLLAMY, Mozg, MozgAtrapa, MozgClaude, MozgLokalny, MozgOllama
 from argus.serwer import utworz_aplikacje
 from argus.swiat import Swiat
 from argus.wiedza.embeddingi import Embedder, EmbedderHash, EmbedderST
@@ -37,11 +37,16 @@ def parsuj_argumenty(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--mozg",
-        choices=["lokalny", "claude", "atrapa"],
+        choices=["lokalny", "ollama", "claude", "atrapa"],
         default="lokalny",
-        help="lokalny: cytuje Twoje dokumenty bez modelu; claude: Claude Code CLI (zużywa limit subskrypcji)",
+        help="lokalny: cytuje Twoje dokumenty bez modelu; ollama: model lokalny w Ollamie (domyślnie Bielik); "
+        "claude: Claude Code CLI (zużywa limit subskrypcji)",
     )
-    parser.add_argument("--model", default="sonnet")
+    parser.add_argument(
+        "--model",
+        default=None,
+        help=f"nazwa modelu (claude: sonnet; ollama: {MODEL_OLLAMY})",
+    )
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument(
         "--embedder",
@@ -64,7 +69,9 @@ def zbuduj_fabryke(args: argparse.Namespace, swiat: Swiat) -> Callable[[], Mozg]
             return MozgAtrapa()
         if args.mozg == "lokalny":
             return MozgLokalny()
-        return MozgClaude(model=args.model, wlasciciel=swiat.wlasciciel)
+        if args.mozg == "ollama":
+            return MozgOllama(model=args.model or MODEL_OLLAMY, wlasciciel=swiat.wlasciciel)
+        return MozgClaude(model=args.model or "sonnet", wlasciciel=swiat.wlasciciel)
 
     return fabryka
 

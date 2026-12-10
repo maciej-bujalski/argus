@@ -11,6 +11,8 @@ import queue
 import subprocess
 import threading
 import time
+import urllib.error
+import urllib.request
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Protocol
@@ -303,3 +305,108 @@ class MozgLokalny:
 
     def reset(self) -> None:
         pass
+
+
+ADRES_OLLAMY = "http://localhost:11434"
+MODEL_OLLAMY = "SpeakLeash/bielik-11b-v2.3-instruct:Q4_K_M"
+MAKS_HISTORII = 8  # ostatnie wiadomości (pytania i odpowiedzi) wysyłane modelowi jako kontekst rozmowy
+OPCJE_OLLAMY = {"num_ctx": 8192, "temperature": 0.3}
+
+
+def _wyslij_http(url: str, dane: dict) -> Iterator[bytes]:
+    """POST z JSON-em; oddaje linie odpowiedzi (Ollama strumieniuje NDJSON)."""
+    zapytanie = urllib.request.Request(
+        url, data=json.dumps(dane).encode("utf-8"), headers={"Content-Type": "application/json"}
+    )
+    with urllib.request.urlopen(zapytanie, timeout=LIMIT_CZASU_S) as odpowiedz:
+        yield from odpowiedz
+
+
+class MozgOllama:
+    """Model językowy uruchomiony lokalnie w Ollamie (domyślnie polski Bielik 11B).
+
+    Działa bez internetu i bez limitów. Ollama nie pamięta rozmowy, więc ARGUS sam trzyma
+    historię i wysyła ostatnie wiadomości przy każdym pytaniu.
+    """
+
+    def __init__(
+        self,
+        model: str = MODEL_OLLAMY,
+        adres: str = ADRES_OLLAMY,
+        wlasciciel: str = "użytkownika",
+        wyslij: Callable[[str, dict], Iterable[bytes]] | None = None,
+        maks_historii: int = MAKS_HISTORII,
+    ):
+        self.model = model
+        self.adres = adres.rstrip("/")
+        self.wlasciciel = wlasciciel
+        self.wyslij = wyslij or _wyslij_http
+        self.maks_historii = maks_historii
+        self.historia: list[dict] = []
+        self._przerwano = threading.Event()
+
+    def _wiadomosci(self, tekst: str) -> list[dict]:
+        poprzednie = self.historia[-self.maks_historii:] if self.maks_historii else []
+        return [
+            {"role": "system", "content": zbuduj_instrukcje(self.wlasciciel)},
+            *poprzednie,
+            {"role": "user", "content": tekst},
+        ]
+
+    def _blad_http(self, blad: urllib.error.HTTPError) -> BladMozgu:
+        try:
+            tresc = json.loads(blad.read() or b"{}").get("error", "")
+        except (ValueError, AttributeError, OSError):
+            tresc = ""
+        if blad.code == 404 and "not found" in tresc:
+            return BladMozgu(f"Brak modelu w Ollamie. Pobierz go: ollama pull {self.model}")
+        return BladMozgu(f"Ollama zwróciła błąd {blad.code}: {tresc or blad.reason}")
+
+    def strumien(self, tekst: str) -> Iterator[str]:
+        self._przerwano.clear()
+        dane = {"model": self.model, "messages": self._wiadomosci(tekst), "stream": True, "options": OPCJE_OLLAMY}
+        odpowiedz: list[str] = []
+        linie = None
+        try:
+            linie = iter(self.wyslij(f"{self.adres}/api/chat", dane))
+            for linia in linie:
+                if self._przerwano.is_set():
+                    return  # przerwana odpowiedź nie trafia do historii
+                try:
+                    zdarzenie = json.loads(linia)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(zdarzenie, dict):
+                    continue
+                if zdarzenie.get("error"):
+                    raise BladMozgu(f"Ollama zwróciła błąd: {zdarzenie['error']}")
+                kawalek = (zdarzenie.get("message") or {}).get("content") or ""
+                if kawalek:
+                    odpowiedz.append(kawalek)
+                    yield kawalek
+                    if self._przerwano.is_set():
+                        return
+                if zdarzenie.get("done"):
+                    break
+        except urllib.error.HTTPError as blad:
+            raise self._blad_http(blad) from blad
+        except (urllib.error.URLError, ConnectionError, TimeoutError) as blad:
+            if self._przerwano.is_set():
+                return
+            raise BladMozgu(
+                f"Nie mogę połączyć się z Ollamą ({self.adres}). Czy działa? Uruchom: ollama serve"
+            ) from blad
+        finally:
+            if linie is not None and hasattr(linie, "close"):
+                linie.close()  # zamyka połączenie HTTP
+        if not "".join(odpowiedz).strip():
+            raise BladMozgu("Model nie zwrócił żadnej odpowiedzi.")
+        # Fragmenty źródeł są długie i przy każdym pytaniu dobierane od nowa: w historii zostaje samo pytanie
+        pytanie = tekst.rsplit("Pytanie użytkownika:", 1)[-1].strip()
+        self.historia += [{"role": "user", "content": pytanie}, {"role": "assistant", "content": "".join(odpowiedz)}]
+
+    def przerwij(self) -> None:
+        self._przerwano.set()
+
+    def reset(self) -> None:
+        self.historia = []

@@ -25,9 +25,9 @@ Wersja 0.1: to, co działa po etapach 1–3, i plan reszty. Nagranie i zrzuty po
   co 2 sekundy; mózg niedostępny albo zbyt długie pytanie kończy się komunikatem, a nie zawieszonym ekranem.
 
 Prywatność: rozpoznawanie mowy w Chrome działa w chmurze Google, a w trybie `claude` treść rozmów idzie do
-Anthropic. Lokalny głos i lokalny model to etapy 5 i 8; do tego czasu nie traktuj ARGUS-a jak narzędzia
-w pełni offline (domyślny tryb `--mozg lokalny` i `--mozg atrapa` nie wysyłają nic poza przeglądarką, o ile
-nie używasz mikrofonu).
+Anthropic. Lokalny głos to etap 5; do tego czasu nie traktuj ARGUS-a jak narzędzia w pełni offline
+(tryby `--mozg lokalny` (domyślny), `--mozg ollama` i `--mozg atrapa` nie wysyłają nic poza przeglądarką,
+o ile nie używasz mikrofonu).
 
 Serwer odrzuca połączenia z cudzych stron (kontrola nagłówków `Origin` i `Host`): przyjmuje tylko `localhost`
 i `127.0.0.1`.
@@ -100,8 +100,8 @@ Dokumenty, ich fragmenty i embeddingi zostają na Twoim komputerze: tekst jest i
 a model embeddingów działa lokalnie. Indeks leży w `~/.argus/`, poza repozytorium. Do Claude trafiają
 wyłącznie fragmenty wybrane do odpowiedzi na dane pytanie (najwyżej 5, każdy do 1200 znaków) razem z pytaniem.
 Dane wrażliwe są zamaskowane już w indeksie, a treść fragmentów w prompcie jest oznaczona jako dane, nie
-polecenia (ochrona przed wstrzyknięciem instrukcji z dokumentu). W trybach `--mozg lokalny` (domyślny)
-i `--mozg atrapa` nic nie wychodzi poza komputer.
+polecenia (ochrona przed wstrzyknięciem instrukcji z dokumentu). W trybach `--mozg lokalny` (domyślny),
+`--mozg ollama` i `--mozg atrapa` nic nie wychodzi poza komputer.
 
 ### Model
 
@@ -215,6 +215,11 @@ Ocenę powtarzasz poleceniem `uv run python -m argus.graf.ocena` (w `backend/`).
   - `--mozg lokalny` (domyślny): bez modelu językowego. Odpowiada najtrafniejszymi zdaniami ze znalezionych
     fragmentów (wybiera zdanie z największą liczbą wspólnych słów z pytaniem) z przypisami [n]. Nie rozumie
     pytania i nie odpowiada z ogólnej wiedzy, ale nic nie wysyła i nie zużywa żadnych limitów;
+  - `--mozg ollama`, zainstalowana [Ollama](https://ollama.com) z pobranym modelem: prawdziwy model językowy
+    uruchomiony na tym komputerze, bez internetu i limitów. Domyślnie polski Bielik 11B
+    (`ollama pull SpeakLeash/bielik-11b-v2.3-instruct:Q4_K_M`, ~6,7 GB, wygodnie działa od 16 GB RAM).
+    Na Macu z M-procesorem pierwsza odpowiedź trwa ok. 12 s (ładowanie modelu), kolejne kilka sekund.
+    Bywa, że powoła się na przypis, którego nie ma w źródłach, więc warto zerknąć do panelu źródeł;
   - `--mozg claude`, zalogowany [Claude Code](https://claude.com/claude-code) (`claude auth login`): ARGUS woła `claude -p`
     na koncie Claude Code osoby, która go uruchamia. Pytania i odpowiedzi trafiają więc do Anthropic,
     a serwer ARGUS-a nasłuchuje tylko na `127.0.0.1`;
@@ -235,6 +240,8 @@ Backend osobno, z opcjami:
 ```bash
 cd backend
 uv run argus                    # mózg lokalny (cytuje Twoje dokumenty, bez modelu)
+uv run argus --mozg ollama      # Bielik 11B w Ollamie (lokalnie, bez limitów)
+uv run argus --mozg ollama --model llama3.2  # inny model z Ollamy
 uv run argus --mozg claude      # prawdziwy Claude (zużywa limit subskrypcji)
 uv run argus --mozg atrapa      # gotowe zdania, do testów
 uv run argus --mozg claude --model opus  # inny model Claude
@@ -272,7 +279,7 @@ backend/argus/
   __main__.py   polecenie `argus`, parametry
   serwer.py     FastAPI: /api/zdrowie, /api/swiat, /api/zrodlo, /api/graf, WebSocket /ws
   rozmowa.py    maszyna stanów jednej rozmowy, wyszukiwanie źródeł przed odpowiedzią
-  mozg.py       MozgLokalny (cytaty bez modelu), MozgClaude (claude -p, strumień) i MozgAtrapa
+  mozg.py       MozgLokalny (cytaty bez modelu), MozgOllama (/api/chat, strumień), MozgClaude (claude -p) i MozgAtrapa
   swiat.py      model świata i dobór fokusu
   demo.py       generator świata demo
   osobowosc.py  instrukcja systemowa dla modelu
@@ -336,5 +343,5 @@ Z przeglądarki do serwera: `zapytaj` (`tekst`, do 2000 znaków), `reset` (nowa 
 5. **Głos lokalny:** rozpoznawanie, słowo budzące i głos bez chmury.
 6. **Dane:** metryki aktywności, widok Dane, eksport do Power BI.
 7. **Miasto:** widok 3D generowany z danych.
-8. **Mózg lokalny:** Ollama jako pełnoprawna alternatywa dla Claude.
+8. **Mózg lokalny:** Ollama jako pełnoprawna alternatywa dla Claude (podstawa jest: `--mozg ollama`).
 9. **Wydanie 1.0:** aplikacja desktopowa i pełna dokumentacja.

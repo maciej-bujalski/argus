@@ -7,7 +7,7 @@ import pytest
 from argus import __main__ as glowny
 from argus.__main__ import parsuj_argumenty
 from argus.graf.model import Graf
-from argus.mozg import MozgAtrapa, MozgClaude, MozgLokalny
+from argus.mozg import MODEL_OLLAMY, MozgAtrapa, MozgClaude, MozgLokalny, MozgOllama
 
 
 def test_domyslne_argumenty():
@@ -15,7 +15,7 @@ def test_domyslne_argumenty():
 
     assert a.demo is True
     assert a.mozg == "lokalny"  # Claude tylko na wyraźne życzenie: nie zużywa limitu subskrypcji
-    assert a.model == "sonnet"
+    assert a.model is None  # każdy mózg ma własny domyślny model
     assert a.port == 8765
     assert a.embedder == "st"
     assert a.katalog == Path.home() / ".argus"
@@ -131,7 +131,19 @@ def test_fabryka_mozgu_wedlug_argumentow():
     assert isinstance(atrapa, MozgAtrapa)
     assert isinstance(claude, MozgClaude)
     assert claude.model == "opus"
+    assert glowny.zbuduj_fabryke(parsuj_argumenty(["--mozg", "claude"]), swiat)().model == "sonnet"
     assert claude.wlasciciel == "Ada Nowak"
+
+
+def test_fabryka_mozgu_ollama_z_domyslnym_bielikiem_albo_wlasnym_modelem():
+    swiat = glowny.generuj_swiat_demo()
+    bielik = glowny.zbuduj_fabryke(parsuj_argumenty(["--mozg", "ollama"]), swiat)()
+    inny = glowny.zbuduj_fabryke(parsuj_argumenty(["--mozg", "ollama", "--model", "llama3.2"]), swiat)()
+
+    assert isinstance(bielik, MozgOllama)
+    assert bielik.model == MODEL_OLLAMY
+    assert bielik.wlasciciel == "Ada Nowak"
+    assert inny.model == "llama3.2"
 
 
 def test_embedder_st_inny_blad_ladowania_tez_wraca_do_hash(monkeypatch, capsys):

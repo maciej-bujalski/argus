@@ -53,6 +53,7 @@ export default function App() {
   const { stan: stanGrafu, dane: graf, ponow: ponowGraf } = useGrafDane(polaczony)
   const [rodzaje, setRodzaje] = useState<ReadonlySet<string>>(WSZYSTKIE_RODZAJE)
   const [wybranyByt, setWybranyByt] = useState<string | null>(null)
+  const [wszystkiePowiazania, setWszystkiePowiazania] = useState(false)
   const przelaczRodzaj = useCallback((r: RodzajBytu) => {
     setRodzaje((stare) => {
       const nowe = new Set(stare)
@@ -175,7 +176,7 @@ export default function App() {
   return (
     <div className={`app stan-${stan} widok-${widok}`}>
       {widok === 'rdzen' && <div className="scena"><Scena stan={stan} wezly={wezly} fokus={wezel?.id ?? null} /></div>}
-      {widok === 'siec' && <Siec dane={graf} stanGrafu={stanGrafu} onPonow={ponowGraf} rodzaje={rodzaje} wybrany={wybranyByt} onWybierz={setWybranyByt} zrodla={zrodla} />}
+      {widok === 'siec' && <Siec dane={graf} stanGrafu={stanGrafu} onPonow={ponowGraf} rodzaje={rodzaje} wszystkiePowiazania={wszystkiePowiazania} wybrany={wybranyByt} onWybierz={setWybranyByt} zrodla={zrodla} />}
       <div className="siatka-hud" />
       <i className="naroznik n-lg" /><i className="naroznik n-pg" /><i className="naroznik n-ld" /><i className="naroznik n-pd" />
 
@@ -215,7 +216,7 @@ export default function App() {
       {/* lewa kolumna */}
       <aside className="kolumna lewa">
         {widok === 'siec' ? (
-          <FiltrySieci dane={graf} rodzaje={rodzaje} onPrzelacz={przelaczRodzaj} wybrany={wybranyByt} onWybierz={setWybranyByt} />
+          <FiltrySieci dane={graf} rodzaje={rodzaje} onPrzelacz={przelaczRodzaj} wszystkiePowiazania={wszystkiePowiazania} onWszystkiePowiazania={setWszystkiePowiazania} wybrany={wybranyByt} onWybierz={setWybranyByt} />
         ) : (
         <Panel kod="A·01" tytul="Moduły systemu" status={`${aktywneModuly}/${moduly.length}`}>
           <ul className="moduly">

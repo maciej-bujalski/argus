@@ -314,23 +314,49 @@ nav button[data-etap]:hover::after { content: attr(data-etap); position: absolut
 .siec-komunikat { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 14px; text-align: center; padding: 20px;
   font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tekst-s); }
 .siec-podpis, .siec-pomoc { position: absolute; left: 12px; pointer-events: none; font-family: var(--mono); font-size: 9.5px;
-  letter-spacing: 0.14em; text-transform: uppercase; color: var(--tekst-ss); display: flex; gap: 14px; }
+  letter-spacing: 0.14em; text-transform: uppercase; color: var(--tekst-ss); display: flex; gap: 14px; z-index: 2; }
 .siec-podpis { top: 9px; color: var(--tekst-s); }
-.siec-pomoc { bottom: 8px; }
+.siec-pomoc { bottom: 8px; right: 12px; letter-spacing: 0.06em; color: var(--tekst-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+/* podpisy skupisk: nakładka HTML w środku ciężkości grupy, przesuwana razem z kamerą */
+.siec-skupiska { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
+.siec-skupisko { position: absolute; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 1px; padding: 3px 8px;
+  background: none; border: 0; cursor: zoom-in; pointer-events: auto; transition: opacity 0.25s; white-space: nowrap; }
+.siec-skupisko b { font-family: var(--sans); font-weight: 700; font-size: 19px; letter-spacing: 0.32em; text-transform: uppercase;
+  color: color-mix(in srgb, var(--k) 60%, transparent); text-shadow: 0 0 14px color-mix(in srgb, var(--k) 45%, transparent), 0 0 2px #010307; }
+.siec-skupisko small { font-family: var(--mono); font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--tekst-s); opacity: 0.85; }
+.siec-skupisko:hover b, .siec-skupisko:focus-visible b { color: var(--k); }
+.siec-skupisko:focus-visible { outline: 1px solid var(--cyjan-s); outline-offset: 2px; }
+/* nawigacja kamery w prawym górnym rogu płótna */
+.siec-nawigacja { position: absolute; top: 9px; right: 10px; z-index: 2; display: flex; gap: 3px; }
+.siec-nawigacja button { min-width: 24px; height: 24px; padding: 0 7px; border: 1px solid var(--cyjan-s); background: rgba(3, 10, 18, 0.75);
+  color: var(--cyjan-j); font-family: var(--mono); font-size: 13px; line-height: 1; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+.siec-nawigacja .dopasuj { font-size: 9.5px; letter-spacing: 0.16em; text-transform: uppercase; }
+.siec-nawigacja button:hover, .siec-nawigacja button:focus-visible { outline: 0; border-color: var(--cyjan); box-shadow: 0 0 10px var(--cyjan-ss); }
+/* legenda kolorów nad podpowiedzią, w prawym dolnym rogu */
+.siec-legenda { position: absolute; right: 12px; bottom: 26px; z-index: 2; list-style: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 13px;
+  pointer-events: none; font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--tekst-s); }
+.siec-legenda li { display: flex; align-items: center; gap: 6px; }
+.siec-legenda i { width: 7px; height: 7px; border-radius: 50%; background: var(--k); box-shadow: 0 0 5px var(--k); }
 .siec-zrodla { color: #ff8394; }
 .siec-zrodla::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%;
   background: var(--szkarlat); box-shadow: 0 0 6px var(--szkarlat); }
+/* węższe płótno: podpowiedź może zawinąć się w dwie linie, legenda idzie wyżej, podpisy skupisk mniejsze */
+@media (max-width: 1366px) {
+  .siec-pomoc { font-size: 9px; letter-spacing: 0.02em; white-space: normal; line-height: 1.4; }
+  .siec-legenda { bottom: 31px; }
+  .siec-skupisko b { font-size: 16px; letter-spacing: 0.24em; }
+}
 @media (max-width: 1250px) { .siec { left: 296px; right: 296px; } }
 
 /* Filtry sieci */
 .rodzaje { list-style: none; display: grid; gap: 4px; }
 .rodzaje label { display: grid; grid-template-columns: 13px 8px 1fr auto; align-items: center; gap: 9px; cursor: pointer;
   font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tekst); padding: 2px 0; }
-.rodzaje input { appearance: none; width: 13px; height: 13px; margin: 0; border: 1px solid var(--cyjan-s); background: rgba(79, 214, 255, 0.04);
+.rodzaje input, .wszystkie-powiazania input { appearance: none; width: 13px; height: 13px; margin: 0; border: 1px solid var(--cyjan-s); background: rgba(79, 214, 255, 0.04);
   display: grid; place-items: center; cursor: pointer; }
-.rodzaje input::after { content: ''; width: 7px; height: 7px; background: var(--cyjan); box-shadow: 0 0 6px var(--cyjan); transform: scale(0); transition: transform 0.15s; }
-.rodzaje input:checked::after { transform: scale(1); }
-.rodzaje input:focus-visible { outline: 1px solid var(--cyjan); outline-offset: 2px; }
+.rodzaje input::after, .wszystkie-powiazania input::after { content: ''; width: 7px; height: 7px; background: var(--cyjan); box-shadow: 0 0 6px var(--cyjan); transform: scale(0); transition: transform 0.15s; }
+.rodzaje input:checked::after, .wszystkie-powiazania input:checked::after { transform: scale(1); }
+.rodzaje input:focus-visible, .wszystkie-powiazania input:focus-visible { outline: 1px solid var(--cyjan); outline-offset: 2px; }
 .rodzaje .znak { width: 7px; height: 7px; border-radius: 50%; background: var(--k); box-shadow: 0 0 6px var(--k); }
 .rodzaje .ile { font-style: normal; color: var(--cyjan-j); }
 .rodzaje li:has(input:not(:checked)) label { color: var(--tekst-ss); }
@@ -350,6 +376,9 @@ nav button[data-etap]:hover::after { content: attr(data-etap); position: absolut
 .wyniki-sieci b, .sasiedzi b { font-weight: 600; font-size: 13px; letter-spacing: 0.04em; color: #eaf8ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wyniki-sieci small, .sasiedzi small { font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--tekst-s); }
 .filtry-sieci .zr-pusto { margin-top: 8px; }
+.wszystkie-powiazania { display: grid; grid-template-columns: 13px 1fr; align-items: center; gap: 9px; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--cyjan-ss);
+  cursor: pointer; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tekst-s); }
+.wszystkie-powiazania:has(input:checked) { color: var(--tekst); }
 
 /* Wybrany byt: lista sąsiadów przewija się w panelu, żeby zostało miejsce na źródła */
 .wybrany-byt .fokus-glowa div { min-width: 0; }

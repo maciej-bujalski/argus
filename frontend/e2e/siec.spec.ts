@@ -84,6 +84,66 @@ test('widok Sieć: filtry, szukanie, wybrany byt i źródła odpowiedzi', async 
   expect(bledy).toEqual([])
 })
 
+test('nawigacja w Sieci: przyciski kamery, skupiska, krawędzie z oddali i Esc', async ({ page }) => {
+  const bledy = zbierajBledy(page)
+  const graf = (await (await page.request.get('/api/graf')).json()) as GrafDane
+  await otworzSiec(page)
+  const siec = page.locator('.siec')
+  await expect(siec.locator('canvas').first()).toBeVisible()
+  const ratio = async () => Number(await siec.getAttribute('data-ratio'))
+  await expect.poll(ratio).toBeCloseTo(1, 2)
+
+  // przyciski w rogu płótna zmieniają przybliżenie, „Dopasuj” wraca do całości
+  await page.getByRole('button', { name: 'Przybliż' }).click()
+  await expect.poll(ratio).toBeLessThan(0.9)
+  const poPrzyblizeniu = await ratio()
+  await page.getByRole('button', { name: 'Oddal' }).click()
+  await expect.poll(ratio).toBeGreaterThan(poPrzyblizeniu)
+  await page.getByRole('button', { name: 'Przybliż' }).click()
+  await page.getByRole('button', { name: 'Przybliż' }).click()
+  await expect.poll(ratio).toBeLessThan(0.6)
+  await page.getByRole('button', { name: 'Dopasuj widok' }).click()
+  await expect.poll(ratio).toBeCloseTo(1, 2)
+
+  // etykiety skupisk: po jednej na grupę; klik przybliża kamerę na skupisko
+  const grupy = graf.byty.filter((b) => b.rodzaj === 'grupa')
+  const skupiska = siec.locator('.siec-skupisko')
+  await expect(skupiska).toHaveCount(grupy.length)
+  await expect(skupiska.first()).toBeVisible()
+  await skupiska.first().click()
+  await expect.poll(ratio).toBeLessThan(0.9)
+  await page.getByRole('button', { name: 'Dopasuj widok' }).click()
+  await expect.poll(ratio).toBeCloseTo(1, 2)
+
+  // legenda i podpowiedź w płótnie
+  await expect(siec.locator('.siec-legenda li')).toHaveCount(5)
+  await expect(siec.locator('.siec-pomoc')).toContainText('Esc odznacza')
+
+  // z oddali widać tylko część krawędzi; po wybraniu bytu dochodzą jego powiązania
+  const krawedzie = async () => Number(await siec.getAttribute('data-krawedzie-widoczne'))
+  await expect.poll(krawedzie).toBeGreaterThan(0)
+  const zOddali = await krawedzie()
+  expect(zOddali).toBeLessThan(graf.relacje.length)
+  await page.getByLabel('Szukaj w sieci').fill('wyniki-modeli')
+  await page.locator('.wyniki-sieci button').first().click()
+  const wybrany = page.locator('.wybrany-byt')
+  await expect(wybrany.locator('.fokus-glowa b')).toHaveText('wyniki-modeli.md')
+  await expect.poll(krawedzie).toBeGreaterThan(zOddali)
+
+  // Esc czyści wybór (fokus poza polem szukania)
+  await page.getByLabel('Szukaj w sieci').blur()
+  await page.keyboard.press('Escape')
+  await expect(wybrany.locator('.fokus-glowa')).toHaveCount(0)
+  await expect.poll(krawedzie).toBe(zOddali)
+
+  // przełącznik „Wszystkie powiązania” pokazuje resztę krawędzi
+  await page.getByRole('checkbox', { name: 'Wszystkie powiązania' }).check()
+  await expect.poll(krawedzie).toBeGreaterThan(zOddali)
+  await page.getByRole('checkbox', { name: 'Wszystkie powiązania' }).uncheck()
+  await expect.poll(krawedzie).toBe(zOddali)
+  expect(bledy).toEqual([])
+})
+
 test('pusty graf: komunikat zamiast płótna', async ({ page }) => {
   const bledy = zbierajBledy(page)
   await page.route('**/api/graf', (r) =>

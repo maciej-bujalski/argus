@@ -1,10 +1,9 @@
 // Panele boczne widoku Sieć: „Filtry sieci” (lewa kolumna) i „Wybrany byt” (prawa kolumna).
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useMemo, useState } from 'react'
 import { Panel } from '../hud/elementy'
 import { liczba } from '../format'
 import type { Byt, GrafDane, RodzajBytu, Relacja } from '../typy'
-import { kolorObszaru } from '../uklad'
-import { RODZAJE, etykietaDokumentu, folderDokumentu, kolorBytu, sasiedzi, szukajBytow } from './graf'
+import { RODZAJE, etykietaDokumentu, folderDokumentu, kolorBytu, sasiedzi, szukajBytow, znakRodzaju } from './graf'
 
 const JEDEN = Object.fromEntries(RODZAJE.map((r) => [r.rodzaj, r.jeden])) as Record<RodzajBytu, string>
 
@@ -17,28 +16,18 @@ const RELACJE: Record<Relacja['rodzaj'], string> = {
   wspolwystepuje: 'współwyst.',
 }
 
-// Znak rodzaju w legendzie: grupy i dokumenty mają kolor swojego obszaru, więc dostają znak ze wszystkimi
-// trzema kolorami obszarów; pozostałe rodzaje mają jeden stały kolor
-const OBSZARY = ['projekty', 'wiedza', 'kariera']
-
-function znakRodzaju(rodzaj: RodzajBytu): CSSProperties {
-  if (rodzaj === 'grupa' || rodzaj === 'dokument') {
-    const [a, b, c] = OBSZARY.map(kolorObszaru)
-    return { ['--k' as string]: b, background: `conic-gradient(${a} 0 33%, ${b} 33% 66%, ${c} 66% 100%)` }
-  }
-  return { ['--k' as string]: kolorBytu({ id: '', nazwa: '', rodzaj, obszar: 'projekty', waga: 0 }) }
-}
-
 /* ---------- Filtry sieci ---------- */
 type PropsFiltrow = {
   dane: GrafDane | null
   rodzaje: ReadonlySet<string>
   onPrzelacz(rodzaj: RodzajBytu): void
+  wszystkiePowiazania: boolean
+  onWszystkiePowiazania(wlaczone: boolean): void
   wybrany: string | null
   onWybierz(id: string): void
 }
 
-export function FiltrySieci({ dane, rodzaje, onPrzelacz, wybrany, onWybierz }: PropsFiltrow) {
+export function FiltrySieci({ dane, rodzaje, onPrzelacz, wszystkiePowiazania, onWszystkiePowiazania, wybrany, onWybierz }: PropsFiltrow) {
   const [fraza, setFraza] = useState('')
   const liczby = useMemo(() => {
     const m = new Map<string, number>()
@@ -62,6 +51,11 @@ export function FiltrySieci({ dane, rodzaje, onPrzelacz, wybrany, onWybierz }: P
           </li>
         ))}
       </ul>
+      {/* z oddali płótno pokazuje tylko krawędzie strukturalne; tu można włączyć resztę */}
+      <label className="wszystkie-powiazania" title="Pokaż też powiązania z pojęciami, narzędziami i nazwami">
+        <input type="checkbox" checked={wszystkiePowiazania} onChange={(e) => onWszystkiePowiazania(e.target.checked)} />
+        <span>Wszystkie powiązania</span>
+      </label>
       <div className="szukaj-sieci">
         <input
           type="search"

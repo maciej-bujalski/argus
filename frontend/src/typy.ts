@@ -42,3 +42,27 @@ export type Zdarzenie =
   | { typ: 'odpowiedz'; tekst: string; czas_s: number }
   | { typ: 'blad'; tekst: string }
   | ({ typ: 'dziennik' } & Wpis)
+
+// Odpowiada Graf.do_json() z backendu (/api/graf)
+export type RodzajBytu = 'grupa' | 'dokument' | 'narzedzie' | 'pojecie' | 'nazwa'
+
+export type Byt = {
+  id: string // g:<prefiks>, d:<wzgledna>, n:<slug>, p:<klucz>, a:<slug>
+  nazwa: string
+  rodzaj: RodzajBytu
+  obszar: string
+  waga: number // dokument: liczba fragmentów; pozostałe: liczba dokumentów
+}
+
+export type Relacja = {
+  od: string
+  do: string
+  rodzaj: 'zawiera' | 'odwoluje_sie' | 'uzywa' | 'wspomina' | 'podobny' | 'wspolwystepuje'
+  waga: number
+}
+
+export type GrafDane = {
+  byty: Byt[]
+  relacje: Relacja[]
+  statystyki: { byty: number; relacje: number; pominiete_byty: number }
+}

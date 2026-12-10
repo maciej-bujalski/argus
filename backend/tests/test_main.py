@@ -7,14 +7,14 @@ import pytest
 from argus import __main__ as glowny
 from argus.__main__ import parsuj_argumenty
 from argus.graf.model import Graf
-from argus.mozg import MozgAtrapa, MozgClaude
+from argus.mozg import MozgAtrapa, MozgClaude, MozgLokalny
 
 
 def test_domyslne_argumenty():
     a = parsuj_argumenty([])
 
     assert a.demo is True
-    assert a.mozg == "claude"
+    assert a.mozg == "lokalny"  # Claude tylko na wyraźne życzenie: nie zużywa limitu subskrypcji
     assert a.model == "sonnet"
     assert a.port == 8765
     assert a.embedder == "st"
@@ -124,8 +124,10 @@ def test_embedder_st_bez_biblioteki_wraca_do_hash(monkeypatch, capsys):
 def test_fabryka_mozgu_wedlug_argumentow():
     swiat = glowny.generuj_swiat_demo()
     atrapa = glowny.zbuduj_fabryke(parsuj_argumenty(["--mozg", "atrapa"]), swiat)()
-    claude = glowny.zbuduj_fabryke(parsuj_argumenty(["--model", "opus"]), swiat)()
+    claude = glowny.zbuduj_fabryke(parsuj_argumenty(["--mozg", "claude", "--model", "opus"]), swiat)()
+    domyslny = glowny.zbuduj_fabryke(parsuj_argumenty([]), swiat)()
 
+    assert isinstance(domyslny, MozgLokalny)
     assert isinstance(atrapa, MozgAtrapa)
     assert isinstance(claude, MozgClaude)
     assert claude.model == "opus"

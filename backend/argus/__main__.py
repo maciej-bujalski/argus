@@ -1,4 +1,4 @@
-"""Punkt wejścia: uv run argus [--mozg claude|atrapa] [--model sonnet] [--port 8765]
+"""Punkt wejścia: uv run argus [--mozg lokalny|claude|atrapa] [--model sonnet] [--port 8765]
 [--demo|--no-demo] [--embedder hash|st] [--katalog ~/.argus]."""
 
 import argparse
@@ -12,7 +12,7 @@ from pathlib import Path
 from argus.demo import generuj_swiat_demo, ustawienia_demo
 from argus.graf.budowa import zbuduj_graf
 from argus.graf.model import Graf
-from argus.mozg import Mozg, MozgAtrapa, MozgClaude
+from argus.mozg import Mozg, MozgAtrapa, MozgClaude, MozgLokalny
 from argus.serwer import utworz_aplikacje
 from argus.swiat import Swiat
 from argus.wiedza.embeddingi import Embedder, EmbedderHash, EmbedderST
@@ -35,7 +35,12 @@ def parsuj_argumenty(argv: list[str] | None = None) -> argparse.Namespace:
         default=True,
         help="świat demonstracyjny (wbudowany korpus); --no-demo czyta ustawienia.toml",
     )
-    parser.add_argument("--mozg", choices=["claude", "atrapa"], default="claude")
+    parser.add_argument(
+        "--mozg",
+        choices=["lokalny", "claude", "atrapa"],
+        default="lokalny",
+        help="lokalny: cytuje Twoje dokumenty bez modelu; claude: Claude Code CLI (zużywa limit subskrypcji)",
+    )
     parser.add_argument("--model", default="sonnet")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument(
@@ -57,6 +62,8 @@ def zbuduj_fabryke(args: argparse.Namespace, swiat: Swiat) -> Callable[[], Mozg]
     def fabryka() -> Mozg:
         if args.mozg == "atrapa":
             return MozgAtrapa()
+        if args.mozg == "lokalny":
+            return MozgLokalny()
         return MozgClaude(model=args.model, wlasciciel=swiat.wlasciciel)
 
     return fabryka

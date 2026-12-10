@@ -26,7 +26,8 @@ Wersja 0.1: to, co działa po etapach 1–3, i plan reszty. Nagranie i zrzuty po
 
 Prywatność: rozpoznawanie mowy w Chrome działa w chmurze Google, a w trybie `claude` treść rozmów idzie do
 Anthropic. Lokalny głos i lokalny model to etapy 5 i 8; do tego czasu nie traktuj ARGUS-a jak narzędzia
-w pełni offline (tryb `--mozg atrapa` nie wysyła nic poza przeglądarką, o ile nie używasz mikrofonu).
+w pełni offline (domyślny tryb `--mozg lokalny` i `--mozg atrapa` nie wysyłają nic poza przeglądarką, o ile
+nie używasz mikrofonu).
 
 Serwer odrzuca połączenia z cudzych stron (kontrola nagłówków `Origin` i `Host`): przyjmuje tylko `localhost`
 i `127.0.0.1`.
@@ -99,8 +100,8 @@ Dokumenty, ich fragmenty i embeddingi zostają na Twoim komputerze: tekst jest i
 a model embeddingów działa lokalnie. Indeks leży w `~/.argus/`, poza repozytorium. Do Claude trafiają
 wyłącznie fragmenty wybrane do odpowiedzi na dane pytanie (najwyżej 5, każdy do 1200 znaków) razem z pytaniem.
 Dane wrażliwe są zamaskowane już w indeksie, a treść fragmentów w prompcie jest oznaczona jako dane, nie
-polecenia (ochrona przed wstrzyknięciem instrukcji z dokumentu). W trybie `--mozg atrapa` nic nie wychodzi
-poza komputer.
+polecenia (ochrona przed wstrzyknięciem instrukcji z dokumentu). W trybach `--mozg lokalny` (domyślny)
+i `--mozg atrapa` nic nie wychodzi poza komputer.
 
 ### Model
 
@@ -204,7 +205,10 @@ Ocenę powtarzasz poleceniem `uv run python -m argus.graf.ocena` (w `backend/`).
   BAAI/bge-m3 (~2,2 GB, pobierany przy pierwszym starcie do cache Hugging Face). Bez niego ARGUS używa
   prostych embeddingów `hash`, wystarczających do trybu demo i testów, ale słabych jakościowo.
 - Mózg, do wyboru:
-  - zalogowany [Claude Code](https://claude.com/claude-code) (`claude auth login`): ARGUS woła `claude -p`
+  - `--mozg lokalny` (domyślny): bez modelu językowego. Odpowiada najtrafniejszymi zdaniami ze znalezionych
+    fragmentów (wybiera zdanie z największą liczbą wspólnych słów z pytaniem) z przypisami [n]. Nie rozumie
+    pytania i nie odpowiada z ogólnej wiedzy, ale nic nie wysyła i nie zużywa żadnych limitów;
+  - `--mozg claude`, zalogowany [Claude Code](https://claude.com/claude-code) (`claude auth login`): ARGUS woła `claude -p`
     na koncie Claude Code osoby, która go uruchamia. Pytania i odpowiedzi trafiają więc do Anthropic,
     a serwer ARGUS-a nasłuchuje tylko na `127.0.0.1`;
   - `--mozg atrapa`: atrapa, która odpowiada kilkoma gotowymi zdaniami. Wystarczy do obejrzenia interfejsu
@@ -223,9 +227,10 @@ Backend osobno, z opcjami:
 
 ```bash
 cd backend
-uv run argus                    # prawdziwy Claude
-uv run argus --mozg atrapa      # bez modelu
-uv run argus --model opus       # inny model Claude
+uv run argus                    # mózg lokalny (cytuje Twoje dokumenty, bez modelu)
+uv run argus --mozg claude      # prawdziwy Claude (zużywa limit subskrypcji)
+uv run argus --mozg atrapa      # gotowe zdania, do testów
+uv run argus --mozg claude --model opus  # inny model Claude
 uv run argus --port 9000        # inny port
 uv run argus --no-demo          # własne dokumenty z ~/.argus/ustawienia.toml (zamiast świata demo)
 uv run argus --embedder hash    # bez modelu ML (szybki start, słabsze wyszukiwanie)
@@ -260,7 +265,7 @@ backend/argus/
   __main__.py   polecenie `argus`, parametry
   serwer.py     FastAPI: /api/zdrowie, /api/swiat, /api/zrodlo, /api/graf, WebSocket /ws
   rozmowa.py    maszyna stanów jednej rozmowy, wyszukiwanie źródeł przed odpowiedzią
-  mozg.py       MozgClaude (claude -p, strumień) i MozgAtrapa
+  mozg.py       MozgLokalny (cytaty bez modelu), MozgClaude (claude -p, strumień) i MozgAtrapa
   swiat.py      model świata i dobór fokusu
   demo.py       generator świata demo
   osobowosc.py  instrukcja systemowa dla modelu

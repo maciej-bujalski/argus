@@ -152,7 +152,7 @@ nav button.akt::after { content: ''; position: absolute; left: 14px; right: 14px
 .rozmowa { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); width: min(720px, calc(100% - 700px)); min-width: 480px; z-index: 10; text-align: center; }
 .ty { font-family: var(--mono); font-size: 12px; color: var(--tekst-s); margin-bottom: 7px; }
 .ty span { color: var(--szkarlat); }
-.odp { font-family: var(--sans); font-weight: 500; font-size: 21px; line-height: 1.35; color: var(--cyjan-j); text-shadow: 0 0 16px rgba(79, 214, 255, 0.45); min-height: 58px; margin-bottom: 14px; }
+.odp { white-space: pre-line; font-family: var(--sans); font-weight: 500; font-size: 21px; line-height: 1.35; color: var(--cyjan-j); text-shadow: 0 0 16px rgba(79, 214, 255, 0.45); min-height: 58px; margin-bottom: 14px; }
 .kursor { color: var(--akcent); animation: mig 1s steps(2) infinite; margin-left: 2px; }
 .wejscie { display: flex; align-items: center; gap: 10px; padding: 6px; border: 1px solid var(--metal);
   background: linear-gradient(180deg, rgba(20, 32, 44, 0.75), rgba(3, 8, 14, 0.9)); backdrop-filter: blur(8px);

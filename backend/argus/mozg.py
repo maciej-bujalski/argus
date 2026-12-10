@@ -6,6 +6,7 @@ bez zmian w reszcie aplikacji.
 """
 
 import json
+import re
 import queue
 import subprocess
 import threading
@@ -237,3 +238,68 @@ class MozgAtrapa:
 
     def reset(self) -> None:
         self.numer = 0
+
+
+_FRAGMENT = re.compile(r"<<<FRAGMENT \[(\d+)\] ([^\n]*)\n(.*?)\n>>>", re.S)
+# Z kodu nie da się sensownie wyciąć zdania: wskazujemy plik, a treść jest w panelu źródeł
+ROZSZERZENIA_KODU = (".py", ".sql", ".ipynb", ".js", ".ts", ".tsx", ".yml", ".yaml", ".toml", ".json", ".sh")
+_ZNACZNIKI_MD = re.compile(r"[*_`#>]+")
+_ZDANIE = re.compile(r"(?<=[.!?])\s+|\n+")
+_SLOWO = re.compile(r"\w+")
+MAKS_ZRODEL_LOKALNIE = 3
+MAKS_ZNAKOW_ZDANIA = 240
+
+
+def _rdzenie(tekst: str) -> set[str]:
+    return {s[:5] for s in _SLOWO.findall(tekst.lower()) if len(s) >= 3}
+
+
+def _najlepsze_zdanie(fragment: str, pytanie: set[str]) -> str:
+    """Zdanie fragmentu z największą liczbą wspólnych rdzeni z pytaniem (remis: wcześniejsze)."""
+    czyste = _ZNACZNIKI_MD.sub("", fragment)
+    zdania = [z.strip(" -") for z in _ZDANIE.split(czyste) if z.strip(" -")]
+    if not zdania:
+        return ""
+    zdanie = max(zdania, key=lambda z: len(_rdzenie(z) & pytanie))
+    if len(zdanie) > MAKS_ZNAKOW_ZDANIA:
+        zdanie = zdanie[:MAKS_ZNAKOW_ZDANIA].rsplit(" ", 1)[0] + "…"
+    return zdanie
+
+
+class MozgLokalny:
+    """Mózg bez modelu językowego: cytuje najtrafniejsze zdania ze znalezionych fragmentów.
+
+    Nie łączy się z niczym i nie zużywa limitów; nie rozumie pytania, tylko wybiera zdanie
+    o największej liczbie wspólnych słów z pytaniem. Czyta format z `rozmowa.zbuduj_pytanie`.
+    """
+
+    def __init__(self) -> None:
+        self._przerwano = threading.Event()
+
+    def odpowiedz(self, tekst: str) -> str:
+        fragmenty = _FRAGMENT.findall(tekst)[:MAKS_ZRODEL_LOKALNIE]
+        if not fragmenty:
+            return ("Nie mam tego w Twoich dokumentach, a w trybie lokalnym nie odpowiadam z ogólnej "
+                    "wiedzy. Zapytaj o coś z Twoich notatek albo projektów.")
+        pytanie = _rdzenie(tekst.rsplit("Pytanie użytkownika:", 1)[-1])
+        linie = []
+        for nr, opis, fragment in fragmenty:
+            sciezka = opis.split(" — ", 1)[0]
+            if sciezka.lower().endswith(ROZSZERZENIA_KODU):
+                linie.append(f"Fragment kodu: {sciezka.rsplit('/', 1)[-1]} [{nr}]")
+            elif zdanie := _najlepsze_zdanie(fragment, pytanie):
+                linie.append(f"{zdanie} [{nr}]")
+        return "Z Twoich dokumentów:\n" + "\n".join(linie)
+
+    def strumien(self, tekst: str) -> Iterator[str]:
+        self._przerwano.clear()
+        for linia in self.odpowiedz(tekst).splitlines(keepends=True):
+            if self._przerwano.is_set():
+                return
+            yield linia
+
+    def przerwij(self) -> None:
+        self._przerwano.set()
+
+    def reset(self) -> None:
+        pass

@@ -266,6 +266,9 @@ export default function Siec({ dane, stanGrafu, onPonow, rodzaje, wszystkiePowia
     if (!wybrany) return
     const klawisz = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || document.querySelector('[role="dialog"]')) return
+      // Esc w polu tekstowym należy do pola (np. czyszczenie wyszukiwania), nie do sieci
+      const cel = e.target as HTMLElement | null
+      if (cel && ['INPUT', 'TEXTAREA', 'SELECT'].includes(cel.tagName)) return
       wybierzRef.current(null)
     }
     addEventListener('keydown', klawisz, true)
@@ -308,6 +311,8 @@ export default function Siec({ dane, stanGrafu, onPonow, rodzaje, wszystkiePowia
                   type="button"
                   className="siec-skupisko"
                   title={`Przybliż skupisko ${s.nazwa}`}
+                  tabIndex={jasnosc < 0.3 ? -1 : undefined}
+                  aria-hidden={jasnosc < 0.3 ? true : undefined}
                   style={{
                     left: poz.x,
                     top: poz.y,

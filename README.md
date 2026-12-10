@@ -226,6 +226,11 @@ Ocenę powtarzasz poleceniem `uv run python -m argus.graf.ocena` (w `backend/`).
   - `--mozg atrapa`: atrapa, która odpowiada kilkoma gotowymi zdaniami. Wystarczy do obejrzenia interfejsu
     i do testów, nie wymaga niczego.
 
+  Mózg można też zmienić w HUD-zie (przyciski Lokalny / Bielik / Claude nad polem polecenia). Niedostępny
+  mózg jest wyłączony, a po najechaniu mówi dlaczego (np. Ollama nie działa albo brakuje modelu). Wybór
+  działa od kolejnego pytania i jest zapamiętany w `~/.argus/mozg.json`; flaga `--mozg` przy starcie
+  ma przed nim pierwszeństwo.
+
 ## Uruchomienie
 
 ```bash
@@ -280,6 +285,7 @@ backend/argus/
   serwer.py     FastAPI: /api/zdrowie, /api/swiat, /api/zrodlo, /api/graf, WebSocket /ws
   rozmowa.py    maszyna stanów jednej rozmowy, wyszukiwanie źródeł przed odpowiedzią
   mozg.py       MozgLokalny (cytaty bez modelu), MozgOllama (/api/chat, strumień), MozgClaude (claude -p) i MozgAtrapa
+  wybor_mozgu.py  które mózgi są dostępne, aktualny wybór i jego zapis w ~/.argus/mozg.json
   swiat.py      model świata i dobór fokusu
   demo.py       generator świata demo
   osobowosc.py  instrukcja systemowa dla modelu
@@ -327,12 +333,14 @@ Z serwera do przeglądarki:
 | `odpowiedz` | `tekst`, `czas_s` | cała odpowiedź i czas jej wygenerowania |
 | `dziennik` | `czas`, `tekst`, `rodzaj` | wpis do dziennika zdarzeń |
 | `blad` | `tekst` | błąd (mózg niedostępny, pusty albo za długi tekst) |
+| `mozg` | `aktualny`, `opcje`: lista obiektów `nazwa`, `etykieta`, `opis`, `dostepny`, `powod` | mózg tego połączenia i mózgi do wyboru (przy połączeniu i po zmianie) |
 
 Poza WebSocketem: `GET /api/graf` zwraca graf wiedzy (`byty`, `relacje`, `statystyki`), a `GET /api/zrodlo?sciezka=<ścieżka względna>` zwraca `{sciezka, tekst}` dokumentu
 z indeksu (404, gdy go tam nie ma; ścieżka jest tylko kluczem w indeksie, nigdy nie czyta dysku).
 
 Z przeglądarki do serwera: `zapytaj` (`tekst`, do 2000 znaków), `reset` (nowa rozmowa), `mowienie_koniec`
-(przeglądarka skończyła czytać odpowiedź).
+(przeglądarka skończyła czytać odpowiedź), `mozg` (`nazwa`: zmiana mózgu od kolejnego pytania; nie w trakcie
+odpowiedzi).
 
 ## Plan
 

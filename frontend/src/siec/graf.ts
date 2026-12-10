@@ -405,6 +405,8 @@ export function kadrSasiadow(srodek: { x: number; y: number }, sasiedzi: { id: s
   const odl = sasiedzi.map((s) => Math.hypot(s.x - srodek.x, s.y - srodek.y))
   const posortowane = [...odl].sort((a, b) => a - b)
   const mediana = posortowane[posortowane.length >> 1]
+  // sąsiedzi w jednym punkcie dają medianę 0: wtedy nie ma z czym porównać, kadrujemy wszystkich
+  if (mediana <= 0) return sasiedzi.map((s) => s.id)
   return sasiedzi.filter((_, i) => odl[i] <= 2.5 * mediana).map((s) => s.id)
 }
 

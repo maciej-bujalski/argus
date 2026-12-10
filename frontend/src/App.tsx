@@ -6,6 +6,7 @@ import { dlugaOdpowiedz, liczba, liczbaDz, odmiana } from './format'
 import { usePolaczenie } from './polaczenie'
 import { kolorObszaru } from './uklad'
 import { PodgladZrodla, TekstZOdnosnikami, Zrodla } from './hud/Zrodla'
+import { Mozgi } from './hud/Mozgi'
 import type { Byt, RodzajBytu, Zrodlo } from './typy'
 import Siec from './siec/Siec'
 import { useGrafDane } from './siec/dane'
@@ -159,7 +160,7 @@ export default function App() {
   const etykietaStanu = { czuwanie: 'Czuwanie', mysle: 'Analiza', mowie: 'Transmisja' }[stan]
 
   const moduly: [string, 'ok' | 'off', string][] = [
-    ['Rdzeń językowy', polaczony ? 'ok' : 'off', polaczony ? 'online' : 'offline'],
+    ['Rdzeń językowy', polaczony ? 'ok' : 'off', polaczony ? (p.mozg?.opcje.find((o) => o.nazwa === p.mozg?.aktualny)?.etykieta ?? 'online') : 'offline'],
     ['Rozpoznawanie mowy', glos.dostepne ? 'ok' : 'off', glos.dostepne ? 'Chrome' : 'brak'],
     ['Synteza mowy', syntezaOk ? 'ok' : 'off', syntezaOk ? 'pl-PL' : 'brak'],
     ['Świat wiedzy', swiat ? 'ok' : 'off', swiat ? `${liczba(new Set(swiat.wezly.map((w) => w.obszar)).size)} obsz.` : BRAK],
@@ -319,6 +320,7 @@ export default function App() {
           />
           <span className="kursor">▍</span>
         </p>
+        <Mozgi mozg={p.mozg} wolny={polaczony && stan !== 'mysle'} onZmien={p.zmienMozg} />
         <form onSubmit={wyslij} className="wejscie">
           <button
             type="button"

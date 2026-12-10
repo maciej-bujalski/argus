@@ -426,6 +426,11 @@ describe('kadrSasiadow', () => {
     const wynik = kadrSasiadow(srodek, [...blisko, { id: 'daleko', x: 0.9, y: 0.8 }])
     expect(wynik).toEqual(['a', 'b', 'c', 'd', 'e'])
   })
+  it('sąsiedzi w jednym punkcie ze środkiem nie wyrzucają pozostałych z kadru', () => {
+    const wPunkcie = ['a', 'b', 'c'].map((id) => ({ id, x: 0, y: 0 }))
+    const wynik = kadrSasiadow(srodek, [...wPunkcie, { id: 'd', x: 0.1, y: 0 }, { id: 'e', x: 0.2, y: 0 }])
+    expect(wynik).toEqual(['a', 'b', 'c', 'd', 'e'])
+  })
   it('przy kilku sąsiadach zostawia wszystkich', () => {
     const kilku = [{ id: 'a', x: 0.01, y: 0 }, { id: 'b', x: 0.9, y: 0.9 }, { id: 'c', x: -0.5, y: 0 }]
     expect(kadrSasiadow(srodek, kilku)).toEqual(['a', 'b', 'c'])

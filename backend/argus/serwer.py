@@ -152,7 +152,7 @@ def utworz_aplikacje(
                 {
                     "typ": "dziennik",
                     "czas": time.strftime("%H:%M:%S"),
-                    "tekst": f"Mózg: {etykieta} ({opis})" if opis else f"Mózg: {etykieta}",
+                    "tekst": f"Mózg: {etykieta} · {opis}" if opis else f"Mózg: {etykieta}",
                     "rodzaj": "ok",
                 }
             )

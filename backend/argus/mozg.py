@@ -310,7 +310,8 @@ class MozgLokalny:
 ADRES_OLLAMY = "http://localhost:11434"
 MODEL_OLLAMY = "SpeakLeash/bielik-11b-v2.3-instruct:Q4_K_M"
 MAKS_HISTORII = 8  # ostatnie wiadomości (pytania i odpowiedzi) wysyłane modelowi jako kontekst rozmowy
-OPCJE_OLLAMY = {"num_ctx": 8192, "temperature": 0.3}
+# num_predict: limit długości odpowiedzi (Bielik lubi się rozpisać mimo instrukcji o 1-3 zdaniach)
+OPCJE_OLLAMY = {"num_ctx": 8192, "temperature": 0.3, "num_predict": 350}
 
 
 def _wyslij_http(url: str, dane: dict) -> Iterator[bytes]:

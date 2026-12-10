@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import type { Stan, Swiat, Wpis, Zdarzenie, Zrodlo } from './typy'
+import type { OpcjaMozgu, Stan, Swiat, Wpis, Zdarzenie, Zrodlo } from './typy'
 
 export type StanAplikacji = {
   polaczony: boolean
@@ -13,6 +13,7 @@ export type StanAplikacji = {
   blad: string | null
   zrodla: Zrodlo[] // źródła ostatniego pytania
   zadanoPytanie: boolean // czy w tej sesji padło już jakieś pytanie (pusty stan panelu źródeł)
+  mozg: { aktualny: string; opcje: OpcjaMozgu[] } | null // null: serwer nie przysłał (offline albo bez wyboru)
 }
 
 export const stanPoczatkowy: StanAplikacji = {
@@ -27,6 +28,7 @@ export const stanPoczatkowy: StanAplikacji = {
   blad: null,
   zrodla: [],
   zadanoPytanie: false,
+  mozg: null,
 }
 
 type Akcja = Zdarzenie | { typ: 'polaczono' } | { typ: 'rozlaczono' }
@@ -51,7 +53,7 @@ export function reduktor(s: StanAplikacji, z: Akcja): StanAplikacji {
     case 'polaczono':
       return { ...s, polaczony: true }
     case 'rozlaczono':
-      return { ...s, polaczony: false, stan: 'czuwanie' }
+      return { ...s, polaczony: false, stan: 'czuwanie', mozg: null }
     case 'stan':
       return { ...s, stan: z.stan }
     case 'pytanie':
@@ -72,6 +74,8 @@ export function reduktor(s: StanAplikacji, z: Akcja): StanAplikacji {
         blad: z.tekst,
         dziennik: dodajWpis(s.dziennik, { czas: czasLokalny(), tekst: z.tekst, rodzaj: 'akcent' }),
       }
+    case 'mozg':
+      return { ...s, mozg: { aktualny: z.aktualny, opcje: Array.isArray(z.opcje) ? z.opcje : [] } }
     case 'dziennik':
       return { ...s, dziennik: dodajWpis(s.dziennik, { czas: z.czas, tekst: z.tekst, rodzaj: z.rodzaj }) }
     default:
@@ -79,7 +83,7 @@ export function reduktor(s: StanAplikacji, z: Akcja): StanAplikacji {
   }
 }
 
-const TYPY = ['stan', 'pytanie', 'zrodla', 'fokus', 'fragment', 'odpowiedz', 'blad', 'dziennik']
+const TYPY = ['stan', 'pytanie', 'zrodla', 'fokus', 'fragment', 'odpowiedz', 'blad', 'dziennik', 'mozg']
 
 function czyZdarzenie(x: unknown): x is Zdarzenie {
   return (
@@ -160,6 +164,7 @@ export function usePolaczenie() {
   const zapytaj = useCallback((tekst: string) => wyslij({ typ: 'zapytaj', tekst }), [wyslij])
   const reset = useCallback(() => wyslij({ typ: 'reset' }), [wyslij])
   const mowienieKoniec = useCallback(() => wyslij({ typ: 'mowienie_koniec' }), [wyslij])
+  const zmienMozg = useCallback((nazwa: string) => wyslij({ typ: 'mozg', nazwa }), [wyslij])
 
-  return { ...s, swiat, zapytaj, reset, mowienieKoniec }
+  return { ...s, swiat, zapytaj, reset, mowienieKoniec, zmienMozg }
 }

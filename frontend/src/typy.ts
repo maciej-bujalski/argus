@@ -32,6 +32,15 @@ export type Zrodlo = {
   wynik: number // trafność 0..1
 }
 
+// Mózg do wyboru w HUD (backend: WyborMozgu.opcje)
+export type OpcjaMozgu = {
+  nazwa: string // lokalny | ollama | claude | atrapa
+  etykieta: string
+  opis: string // co ten mózg znaczy dla użytkownika (np. czy zużywa limit)
+  dostepny: boolean
+  powod: string | null // dlaczego niedostępny
+}
+
 // Zdarzenia wysyłane przez serwer (pole `typ` rozróżnia rodzaje)
 export type Zdarzenie =
   | { typ: 'stan'; stan: Stan }
@@ -41,6 +50,7 @@ export type Zdarzenie =
   | { typ: 'fragment'; tekst: string }
   | { typ: 'odpowiedz'; tekst: string; czas_s: number }
   | { typ: 'blad'; tekst: string }
+  | { typ: 'mozg'; aktualny: string; opcje: OpcjaMozgu[] } // przy połączeniu i po zmianie mózgu
   | ({ typ: 'dziennik' } & Wpis)
 
 // Odpowiada Graf.do_json() z backendu (/api/graf)

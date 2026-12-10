@@ -15,7 +15,7 @@ from argus.mozg import Mozg
 # nazwa: (etykieta w HUD, krótki opis: co to znaczy dla użytkownika)
 OPISY = {
     "lokalny": ("Lokalny", "cytuje Twoje dokumenty, bez modelu językowego"),
-    "ollama": ("Bielik", "model językowy na tym komputerze (Ollama), bez limitów"),
+    "ollama": ("Bielik", "model językowy na tym komputerze (Ollama), bez limitów i internetu"),
     "claude": ("Claude", "model w chmurze Anthropic, zużywa limit subskrypcji"),
     "atrapa": ("Atrapa", "gotowe zdania, do testów"),
 }

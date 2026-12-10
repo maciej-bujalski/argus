@@ -45,6 +45,13 @@ def _sklej(poprzedni: str, nastepny: str) -> str:
     return f"{poprzedni}\n\n{nastepny}" if nastepny else poprzedni
 
 
+def _sklej_fragmenty(fragmenty: list[str]) -> str:
+    wynik = ""
+    for tekst in fragmenty:
+        wynik = _sklej(wynik, tekst) if wynik else tekst
+    return wynik
+
+
 _SCHEMAT = """
 CREATE TABLE IF NOT EXISTS pliki(
     id INTEGER PRIMARY KEY, wzgledna TEXT UNIQUE NOT NULL, obszar TEXT NOT NULL,
@@ -57,6 +64,15 @@ CREATE VIRTUAL TABLE IF NOT EXISTS fragmenty_fts USING fts5(
     tekst, naglowek, tokenize="unicode61 remove_diacritics 2");
 CREATE TABLE IF NOT EXISTS meta(klucz TEXT PRIMARY KEY, wartosc TEXT NOT NULL);
 """
+
+
+@dataclass(frozen=True)
+class Dokument:
+    """Plik z indeksu: tekst (zamaskowany) sklejony z fragmentów i liczba fragmentów."""
+    wzgledna: str
+    obszar: str
+    tekst: str
+    fragmenty: int
 
 
 @dataclass
@@ -288,10 +304,20 @@ class Indeks:
                 "SELECT 1 FROM pliki WHERE wzgledna=?", (wzgledna,)).fetchone()
         if not istnieje:
             return None
-        wynik = ""
-        for (tekst,) in wiersze:
-            wynik = _sklej(wynik, tekst) if wynik else tekst
-        return wynik
+        return _sklej_fragmenty([t for (t,) in wiersze])
+
+    def dokumenty(self) -> list[Dokument]:
+        """Wszystkie pliki z indeksu (po ścieżce) z tekstem sklejonym tak jak w `tekst_pliku`."""
+        with self._blokada:
+            wiersze = self._polacz.execute(
+                "SELECT p.wzgledna, p.obszar, f.tekst FROM pliki p "
+                "LEFT JOIN fragmenty f ON f.plik_id=p.id ORDER BY p.wzgledna, f.nr").fetchall()
+        teksty: dict[tuple[str, str], list[str]] = {}
+        for wzgledna, obszar, tekst in wiersze:
+            czesci = teksty.setdefault((wzgledna, obszar), [])
+            if tekst is not None:
+                czesci.append(tekst)
+        return [Dokument(w, o, _sklej_fragmenty(c), len(c)) for (w, o), c in teksty.items()]
 
     def mtime_plikow(self) -> list[float]:
         with self._blokada:

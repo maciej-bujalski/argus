@@ -79,6 +79,11 @@ def _grupy(pliki: list[tuple[str, str, int, float]]) -> list[_Grupa]:
     return list(grupy.values())
 
 
+def grupy_swiata(indeks: Indeks) -> list[tuple[str, str, str]]:
+    """Wszystkie grupy (prefiks, nazwa, obszar), po prefiksie; nie tylko te wybrane do sceny."""
+    return sorted((g.prefiks, g.nazwa, g.obszar) for g in _grupy(indeks.pliki_statystyki()))
+
+
 def _wybierz(grupy: list[_Grupa]) -> list[_Grupa]:
     """Maks. MAKS_WEZLOW grup wg liczby fragmentów, ale każdy obszar ma swojego przedstawiciela."""
     wedlug_liczby = sorted(grupy, key=lambda g: (-g.fragmenty, g.prefiks))

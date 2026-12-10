@@ -317,15 +317,24 @@ nav button[data-etap]:hover::after { content: attr(data-etap); position: absolut
   letter-spacing: 0.14em; text-transform: uppercase; color: var(--tekst-ss); display: flex; gap: 14px; z-index: 2; }
 .siec-podpis { top: 9px; color: var(--tekst-s); }
 .siec-pomoc { bottom: 8px; right: 12px; letter-spacing: 0.06em; color: var(--tekst-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
-/* podpisy skupisk: nakładka HTML w środku ciężkości grupy, przesuwana razem z kamerą */
-.siec-skupiska { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
-.siec-skupisko { position: absolute; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 1px; padding: 3px 8px;
-  background: none; border: 0; cursor: zoom-in; pointer-events: auto; transition: opacity 0.25s; white-space: nowrap; }
+/* podpisy skupisk: nakładka HTML nad skupiskiem (nad warstwami Sigmy), klikalny tylko sam podpis, przesuwana razem z kamerą */
+.siec-skupiska { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 3; }
+.siec-skupisko { position: absolute; transform: translate(-50%, -100%); display: grid; justify-items: center; gap: 1px; padding: 3px 8px;
+  background: radial-gradient(ellipse at center, rgba(3,10,18,0.78) 0%, rgba(3,10,18,0.55) 55%, transparent 100%); border: 0; cursor: zoom-in; pointer-events: auto; transition: opacity 0.25s; white-space: nowrap; }
 .siec-skupisko b { font-family: var(--sans); font-weight: 700; font-size: 19px; letter-spacing: 0.32em; text-transform: uppercase;
   color: color-mix(in srgb, var(--k) 60%, transparent); text-shadow: 0 0 14px color-mix(in srgb, var(--k) 45%, transparent), 0 0 2px #010307; }
 .siec-skupisko small { font-family: var(--mono); font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--tekst-s); opacity: 0.85; }
 .siec-skupisko:hover b, .siec-skupisko:focus-visible b { color: var(--k); }
 .siec-skupisko:focus-visible { outline: 1px solid var(--cyjan-s); outline-offset: 2px; }
+/* wstęp w pustym panelu „Wybrany byt” */
+.siec-wstep { display: grid; gap: 8px; }
+.siec-wstep h3 { margin: 0; font-family: var(--sans); font-weight: 700; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--cyjan); }
+.siec-wstep p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--tekst-s); }
+.siec-przyklady { list-style: none; margin: 2px 0; padding: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.siec-przyklady button { padding: 4px 10px; border: 1px solid var(--cyjan-s); background: rgba(3, 10, 18, 0.6); color: var(--tekst); cursor: pointer;
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.04em; text-align: left; }
+.siec-przyklady button:hover, .siec-przyklady button:focus-visible { outline: 0; border-color: var(--cyjan); box-shadow: 0 0 10px var(--cyjan-ss); }
+.siec-wstep .siec-linia { font-size: 11px; opacity: 0.85; }
 /* nawigacja kamery w prawym górnym rogu płótna */
 .siec-nawigacja { position: absolute; top: 9px; right: 10px; z-index: 2; display: flex; gap: 3px; }
 .siec-nawigacja button { min-width: 24px; height: 24px; padding: 0 7px; border: 1px solid var(--cyjan-s); background: rgba(3, 10, 18, 0.75);

@@ -108,7 +108,7 @@ export function etykietaDokumentu(b: Byt, dane: GrafDane): string {
 /* ---------- układ w skupiskach ---------- */
 
 const PROMIEN_GRUP = 100 // środki grup na okręgu
-const PROMIEN_DOKUMENTOW = 22 // rozrzut startowy dokumentów wokół środka grupy
+const PROMIEN_DOKUMENTOW = 22 // minimalny rozrzut startowy dokumentów wokół środka grupy
 // Siła krawędzi w układzie wg rodzaju: przynależność do grupy trzyma skupisko razem, pojęcia i narzędzia
 // ciągną mocno do swoich dokumentów (inaczej grawitacja zbiera je w kłębek na środku), a współwystępowanie
 // pojęć (łączy wszystko ze wszystkim) prawie nie ciągnie. Wartości dobrane na danych demo.
@@ -132,21 +132,42 @@ function grupyDokumentow(dane: GrafDane): Map<string, string> {
   return wynik
 }
 
+// Orientacyjny promień skupiska grupy (jednostki układu) rośnie z pierwiastkiem z liczby dokumentów
+const PROMIEN_NA_DOKUMENT = 6
+const ODSTEP_SKUPISK = 3.2 // tyle promieni największego skupiska dzieli sąsiednie grupy na okręgu
+
+function dokumentyWGrupach(dane: GrafDane): Map<string, number> {
+  const ile = new Map<string, number>()
+  for (const [, g] of grupyDokumentow(dane)) ile.set(g, (ile.get(g) ?? 0) + 1)
+  return ile
+}
+
+// Promień okręgu grup: tak duży, by sąsiednie skupiska (największe w parze) się nie stykały
+function promienOkregu(ile: ReadonlyMap<string, number>, liczbaGrup: number): number {
+  const maks = Math.max(1, ...ile.values())
+  const rSkupiska = PROMIEN_NA_DOKUMENT * Math.sqrt(maks)
+  // odległość sąsiadów na okręgu to 2 R sin(pi/n)
+  const odstep = ODSTEP_SKUPISK * rSkupiska
+  return liczbaGrup > 1 ? Math.max(PROMIEN_GRUP, odstep / (2 * Math.sin(Math.PI / liczbaGrup))) : 0
+}
+
 // Start deterministyczny: grupy na okręgu, dokumenty wokół swojej grupy, reszta w średniej swoich dokumentów
 function pozycjeStartowe(dane: GrafDane): Map<string, { x: number; y: number }> {
   const poz = new Map<string, { x: number; y: number }>()
   const grupy = dane.byty.filter((b) => b.rodzaj === 'grupa')
+  const ile = dokumentyWGrupach(dane)
+  const R = promienOkregu(ile, grupy.length)
   grupy.forEach((g, i) => {
     const kat = (i / grupy.length) * Math.PI * 2 - Math.PI / 2
-    const r = grupy.length > 1 ? PROMIEN_GRUP : 0
-    poz.set(g.id, { x: Math.cos(kat) * r, y: Math.sin(kat) * r })
+    poz.set(g.id, { x: Math.cos(kat) * R, y: Math.sin(kat) * R })
   })
   const grupaDok = grupyDokumentow(dane)
   for (const b of dane.byty) {
     if (b.rodzaj !== 'dokument') continue
     const srodek = poz.get(grupaDok.get(b.id) ?? '') ?? { x: 0, y: 0 }
     const kat = hasz01(b.id) * Math.PI * 2
-    const r = PROMIEN_DOKUMENTOW * (0.3 + 0.7 * Math.sqrt(hasz01('r:' + b.id)))
+    const rSkupiska = PROMIEN_NA_DOKUMENT * Math.sqrt(ile.get(grupaDok.get(b.id) ?? '') ?? 1) * 0.6
+    const r = Math.max(PROMIEN_DOKUMENTOW * 0.5, rSkupiska) * (0.3 + 0.7 * Math.sqrt(hasz01('r:' + b.id)))
     poz.set(b.id, { x: srodek.x + Math.cos(kat) * r, y: srodek.y + Math.sin(kat) * r })
   }
   const dokumentySasiadow = new Map<string, { x: number; y: number }[]>()
@@ -169,20 +190,111 @@ function pozycjeStartowe(dane: GrafDane): Map<string, { x: number; y: number }> 
       const r = 4 + 8 * hasz01('r:' + b.id)
       poz.set(b.id, { x: sx + Math.cos(kat) * r, y: sy + Math.sin(kat) * r })
     } else {
-      const r = PROMIEN_GRUP * (1.3 + 0.3 * hasz01('r:' + b.id))
+      const r = Math.max(PROMIEN_GRUP, promienOkregu(ile, grupy.length)) * (1.3 + 0.3 * hasz01('r:' + b.id))
       poz.set(b.id, { x: Math.cos(kat) * r, y: Math.sin(kat) * r })
     }
   }
   return poz
 }
 
+// Układ skupiska osobno (grupa i jej dokumenty, tylko krawędzie wewnątrz grupy), znormalizowany do promienia
+// zależnego od liczby dokumentów; współrzędne względem środka ciężkości
+function ukladSkupiska(
+  grupa: string,
+  dokumenty: string[],
+  relacje: GrafDane['relacje'],
+  start: ReadonlyMap<string, { x: number; y: number }>,
+  promien: number,
+): Map<string, { x: number; y: number }> {
+  const ids = [grupa, ...dokumenty]
+  const wynik = new Map<string, { x: number; y: number }>()
+  if (ids.length < 2) return wynik.set(grupa, { x: 0, y: 0 })
+  const podgraf = new Graph({ type: 'undirected', multi: false })
+  const g0 = start.get(grupa) ?? { x: 0, y: 0 }
+  for (const id of ids) {
+    const p = start.get(id) ?? g0
+    podgraf.addNode(id, { x: p.x - g0.x, y: p.y - g0.y, size: 1 })
+  }
+  for (const r of relacje) {
+    if (r.od === r.do || !podgraf.hasNode(r.od) || !podgraf.hasNode(r.do) || podgraf.hasEdge(r.od, r.do)) continue
+    if (r.rodzaj === 'zawiera' || r.rodzaj === 'podobny' || r.rodzaj === 'odwoluje_sie') podgraf.addEdge(r.od, r.do, { rodzaj: r.rodzaj })
+  }
+  forceAtlas2.assign(podgraf, {
+    iterations: 150,
+    getEdgeWeight: (_, atr) => SILA_RELACJI[atr.rodzaj as string] ?? 0.5,
+    settings: { linLogMode: true, outboundAttractionDistribution: true, gravity: 0.5, scalingRatio: 2, slowDown: 2 },
+  })
+  let sx = 0
+  let sy = 0
+  podgraf.forEachNode((_, a) => {
+    sx += a.x
+    sy += a.y
+  })
+  const cx = sx / ids.length
+  const cy = sy / ids.length
+  let kw = 0
+  podgraf.forEachNode((_, a) => {
+    kw += (a.x - cx) ** 2 + (a.y - cy) ** 2
+  })
+  const skala = promien / Math.max(Math.sqrt(kw / ids.length), 1e-6)
+  podgraf.forEachNode((id, a) => wynik.set(id, { x: (a.x - cx) * skala, y: (a.y - cy) * skala }))
+  return wynik
+}
+
+// Układ: skupiska grup (każde liczone osobno) stoją na okręgu, a pozostałe byty (narzędzia, pojęcia, nazwy)
+// siadają w średniej swoich dokumentów, więc wspólne narzędzia lądują między skupiskami. Całość deterministyczna.
+function ukladSkupisk(dane: GrafDane): Map<string, { x: number; y: number }> {
+  const start = pozycjeStartowe(dane)
+  const grupy = dane.byty.filter((b) => b.rodzaj === 'grupa')
+  const grupaDok = grupyDokumentow(dane)
+  const ile = dokumentyWGrupach(dane)
+  const R = promienOkregu(ile, grupy.length)
+  const poz = new Map<string, { x: number; y: number }>()
+  grupy.forEach((g, i) => {
+    const dokumenty = dane.byty.filter((b) => b.rodzaj === 'dokument' && grupaDok.get(b.id) === g.id).map((b) => b.id)
+    const kat = (i / grupy.length) * Math.PI * 2 - Math.PI / 2
+    const srodek = { x: Math.cos(kat) * R, y: Math.sin(kat) * R }
+    const rSkupiska = PROMIEN_NA_DOKUMENT * Math.sqrt(dokumenty.length)
+    for (const [id, p] of ukladSkupiska(g.id, dokumenty, dane.relacje, start, 0.6 * rSkupiska)) poz.set(id, { x: srodek.x + p.x, y: srodek.y + p.y })
+  })
+  // Pozostałe byty: średnia pozycja sąsiadów już ustawionych, w kilku przejściach (byt może łączyć się tylko z innym bytem)
+  const sasiedzi = new Map<string, string[]>()
+  for (const r of dane.relacje) {
+    sasiedzi.set(r.od, [...(sasiedzi.get(r.od) ?? []), r.do])
+    sasiedzi.set(r.do, [...(sasiedzi.get(r.do) ?? []), r.od])
+  }
+  const reszta = dane.byty.filter((b) => !poz.has(b.id))
+  for (let przejscie = 0; przejscie < 3; przejscie++) {
+    const nowe = new Map<string, { x: number; y: number }>()
+    for (const b of reszta) {
+      if (poz.has(b.id)) continue
+      const ustawieni = (sasiedzi.get(b.id) ?? []).map((id) => poz.get(id)).filter((p): p is { x: number; y: number } => p !== undefined)
+      if (ustawieni.length === 0) continue
+      const x = ustawieni.reduce((s, p) => s + p.x, 0) / ustawieni.length
+      const y = ustawieni.reduce((s, p) => s + p.y, 0) / ustawieni.length
+      const kat = hasz01(b.id) * Math.PI * 2
+      const r = 3 + 9 * hasz01('r:' + b.id)
+      nowe.set(b.id, { x: x + Math.cos(kat) * r, y: y + Math.sin(kat) * r })
+    }
+    for (const [id, p] of nowe) poz.set(id, p)
+  }
+  const okrag = Math.max(PROMIEN_GRUP, R)
+  for (const b of reszta) {
+    if (poz.has(b.id)) continue
+    const kat = hasz01(b.id) * Math.PI * 2
+    const r = okrag * (1.3 + 0.3 * hasz01('r:' + b.id))
+    poz.set(b.id, { x: Math.cos(kat) * r, y: Math.sin(kat) * r })
+  }
+  return poz
+}
+
 export function zbudujGraf(dane: GrafDane): Graph {
   const powtorzone = powtorzoneNazwy(dane)
-  const start = pozycjeStartowe(dane)
+  const uklad = ukladSkupisk(dane)
   const graf = new Graph({ type: 'undirected', multi: false })
   for (const b of dane.byty) {
     graf.addNode(b.id, {
-      ...start.get(b.id),
+      ...uklad.get(b.id),
       size: rozmiarBytu(b),
       color: kolorBytu(b),
       label: etykieta(b, powtorzone),
@@ -193,25 +305,6 @@ export function zbudujGraf(dane: GrafDane): Graph {
     graf.addEdge(r.od, r.do, { weight: r.waga, rodzaj: r.rodzaj })
   }
   if (graf.order > 1) {
-    // LinLog + rozkład przyciągania wg stopnia: huby (pojęcia z dziesiątkami dokumentów) nie ściągają
-    // wszystkiego do środka, a gęste skupiska odsuwają się od siebie
-    forceAtlas2.assign(graf, {
-      iterations: 300,
-      getEdgeWeight: (_, atr) => SILA_RELACJI[atr.rodzaj as string] ?? 0.5,
-      settings: { linLogMode: true, outboundAttractionDistribution: true, gravity: 0.05, scalingRatio: 2, slowDown: 2 },
-    })
-    // Grupa to węzeł o wielu krawędziach, więc FA2 (odpychanie rośnie ze stopniem) wypycha ją na skraj
-    // jej własnego skupiska; stawiamy ją z powrotem w środku jej dokumentów
-    const grupaDok = grupyDokumentow(dane)
-    const suma = new Map<string, { x: number; y: number; n: number }>()
-    for (const [dok, grupa] of grupaDok) {
-      const s = suma.get(grupa) ?? { x: 0, y: 0, n: 0 }
-      suma.set(grupa, { x: s.x + graf.getNodeAttribute(dok, 'x'), y: s.y + graf.getNodeAttribute(dok, 'y'), n: s.n + 1 })
-    }
-    // (mikroprzesunięcie z hasza: noverlap rozsuwa węzły w tym samym punkcie losowo, a układ ma być powtarzalny)
-    for (const [grupa, s] of suma) {
-      graf.mergeNodeAttributes(grupa, { x: s.x / s.n + (hasz01('x:' + grupa) - 0.5) * 0.01, y: s.y / s.n + (hasz01('y:' + grupa) - 0.5) * 0.01 })
-    }
     // Węzły nie mogą na siebie nachodzić: rozmiar w pikselach przeliczamy na jednostki układu
     let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity]
     graf.forEachNode((_, a) => {
@@ -236,6 +329,24 @@ export function srodkiSkupisk(graf: Graph, dane: GrafDane): Skupisko[] {
       const y = czlonkowie.reduce((s, id) => s + (graf.getNodeAttribute(id, 'y') as number), 0) / czlonkowie.length
       return { id: g.id, nazwa: g.nazwa, obszar: g.obszar, x, y, czlonkowie }
     })
+}
+
+// Podpisy skupisk na ekranie: każdy wyśrodkowany nad skupiskiem (y to dolna krawędź podpisu). Gdy dwa nachodzą
+// na siebie, późniejszy idzie w górę o wysokość podpisu; kolejność wejścia decyduje, więc wynik jest powtarzalny.
+export type PodpisSkupiska = { x: number; y: number; szer: number; wys: number }
+
+export function rozsunPodpisy(podpisy: PodpisSkupiska[]): PodpisSkupiska[] {
+  const wynik: PodpisSkupiska[] = []
+  for (const p of podpisy) {
+    let y = p.y
+    for (let i = 0; i <= podpisy.length; i++) {
+      const kolizja = wynik.find((w) => Math.abs(w.x - p.x) < (w.szer + p.szer) / 2 && Math.abs(w.y - y) < (w.wys + p.wys) / 2)
+      if (!kolizja) break
+      y = kolizja.y - (kolizja.wys + p.wys) / 2
+    }
+    wynik.push({ ...p, y })
+  }
+  return wynik
 }
 
 /* ---------- co widać z oddali ---------- */
@@ -302,6 +413,23 @@ export function najwazniejsze(dane: GrafDane, n = 8): Set<string> {
   const kandydaci = dane.byty.filter((b) => b.rodzaj !== 'dokument' && b.rodzaj !== 'grupa')
   kandydaci.sort((a, b) => b.waga - a.waga || a.nazwa.localeCompare(b.nazwa, 'pl'))
   return new Set(kandydaci.slice(0, n).map((b) => b.id))
+}
+
+// Trzy przykłady na pusty panel „Do czego służy Sieć”: narzędzie i pojęcie z największą liczbą dokumentów oraz
+// największa grupa (przy remisie wygrywa nazwa wcześniejsza alfabetycznie, więc wynik jest powtarzalny)
+export type PrzykladSieci = { id: string; tekst: string }
+
+export function przykladySieci(dane: GrafDane): PrzykladSieci[] {
+  const najwiekszy = (rodzaj: RodzajBytu) =>
+    dane.byty.filter((b) => b.rodzaj === rodzaj).sort((a, b) => b.waga - a.waga || a.nazwa.localeCompare(b.nazwa, 'pl'))[0]
+  const wynik: PrzykladSieci[] = []
+  const narzedzie = najwiekszy('narzedzie')
+  if (narzedzie) wynik.push({ id: narzedzie.id, tekst: `Gdzie używam ${narzedzie.nazwa}?` })
+  const pojecie = najwiekszy('pojecie')
+  if (pojecie) wynik.push({ id: pojecie.id, tekst: `Co łączy się z ${pojecie.nazwa}?` })
+  const grupa = najwiekszy('grupa')
+  if (grupa) wynik.push({ id: grupa.id, tekst: `Pokaż skupisko ${grupa.nazwa}` })
+  return wynik
 }
 
 export function widoczne(dane: GrafDane, rodzaje: ReadonlySet<string>): Set<string> {

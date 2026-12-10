@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { Panel } from '../hud/elementy'
 import { liczba } from '../format'
 import type { Byt, GrafDane, RodzajBytu, Relacja } from '../typy'
-import { RODZAJE, etykietaDokumentu, folderDokumentu, kolorBytu, sasiedzi, szukajBytow, znakRodzaju } from './graf'
+import { RODZAJE, etykietaDokumentu, folderDokumentu, kolorBytu, przykladySieci, sasiedzi, szukajBytow, znakRodzaju } from './graf'
 
 const JEDEN = Object.fromEntries(RODZAJE.map((r) => [r.rodzaj, r.jeden])) as Record<RodzajBytu, string>
 
@@ -98,11 +98,28 @@ type PropsWybranego = {
 export function WybranyByt({ dane, wybrany, onWybierz, onPodglad }: PropsWybranego) {
   const byt = dane?.byty.find((b) => b.id === wybrany) ?? null
   const lista = useMemo(() => (dane && byt ? sasiedzi(dane, byt.id) : []), [dane, byt])
+  const przyklady = useMemo(() => (dane ? przykladySieci(dane) : []), [dane])
 
   if (!byt) {
     return (
       <Panel kod="B·02" tytul="Wybrany byt" status="brak" className="fokus wybrany-byt">
-        <p className="zr-pusto">Kliknij węzeł w sieci albo wyszukaj byt w filtrach</p>
+        <div className="siec-wstep">
+          <h3>Do czego służy Sieć</h3>
+          <p>Sieć pokazuje, jak Twoje dokumenty łączą się przez narzędzia, pojęcia i nazwy.</p>
+          <p>Zobaczysz, gdzie używasz danego narzędzia i które notatki dotyczą tego samego tematu.</p>
+          <p>Dokumenty, na których ARGUS oparł ostatnią odpowiedź, świecą na czerwono.</p>
+          {przyklady.length > 0 && (
+            <ul className="siec-przyklady" aria-label="Przykłady">
+              {przyklady.map((p) => (
+                <li key={p.id}>
+                  <button type="button" onClick={() => onWybierz(p.id)}>{p.tekst}</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="siec-linia">Linia to powiązanie: dokument używa narzędzia, wspomina pojęcie albo jest podobny do innego dokumentu.</p>
+          <p className="zr-pusto">Kliknij węzeł w sieci albo wyszukaj byt w filtrach.</p>
+        </div>
       </Panel>
     )
   }

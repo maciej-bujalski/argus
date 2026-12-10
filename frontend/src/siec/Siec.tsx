@@ -17,6 +17,7 @@ import {
   liczWidoczneKrawedzie,
   najwazniejsze,
   poziomPrzyblizenia,
+  rozsunPodpisy,
   przemnozAlfe,
   przygasKolor,
   sasiedzi,
@@ -84,6 +85,13 @@ function kadruj(sigma: Sigma, ids: string[], minRatio: number) {
 }
 
 type Kamera = { ratio: number; skupiska: { x: number; y: number }[] }
+
+// Przybliżony rozmiar podpisu skupiska w pikselach (nazwa wielkimi literami z rozstrzeleniem + liczba dokumentów)
+function rozmiarPodpisu(nazwa: string): { szer: number; wys: number } {
+  const duzy = window.innerWidth > 1366
+  return { szer: 20 + nazwa.length * (duzy ? 19 : 16) * 1.05 + 0, wys: duzy ? 40 : 36 }
+}
+const MARGINES_PODPISU = 8 // odstęp podpisu od najwyższego węzła skupiska
 
 type Props = {
   dane: GrafDane | null
@@ -208,7 +216,14 @@ export default function Siec({ dane, stanGrafu, onPonow, rodzaje, wszystkiePowia
         ratioRef.current = ratio
         sigma.refresh({ schedule: true })
       }
-      const pozycje = skupiska.map((s) => sigma.graphToViewport(s))
+      // Podpis stoi nad skupiskiem: w poziomie na jego środku, w pionie tuż nad najwyższym węzłem
+      const surowe = skupiska.map((sk) => {
+        const punkty = sk.czlonkowie.map((id) => sigma.graphToViewport({ x: sigma.getGraph().getNodeAttribute(id, 'x'), y: sigma.getGraph().getNodeAttribute(id, 'y') }))
+        const gora = Math.min(...punkty.map((p) => p.y))
+        const srodek = sigma.graphToViewport(sk)
+        return { x: srodek.x, y: Math.max(gora - MARGINES_PODPISU, 44), ...rozmiarPodpisu(sk.nazwa) }
+      })
+      const pozycje = rozsunPodpisy(surowe).map(({ x, y }) => ({ x, y }))
       setKamera((stara) => {
         const takieSame =
           Math.abs(stara.ratio - ratio) < 1e-4 &&

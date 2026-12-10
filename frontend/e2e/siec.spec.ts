@@ -115,6 +115,17 @@ test('nawigacja w Sieci: przyciski kamery, skupiska, krawędzie z oddali i Esc',
   await page.getByRole('button', { name: 'Dopasuj widok' }).click()
   await expect.poll(ratio).toBeCloseTo(1, 2)
 
+  // pusty panel wyjaśnia, do czego służy Sieć; przykład z narzędziem wybiera je
+  const wstep = page.locator('.wybrany-byt')
+  await expect(wstep).toContainText('Do czego służy Sieć')
+  await wstep.locator('.siec-przyklady button').first().click()
+  await expect(wstep.locator('.fokus-glowa')).toBeVisible()
+  await expect(wstep.locator('dd').first()).toHaveText('narzędzie')
+  await page.getByRole('button', { name: 'Dopasuj widok' }).click()
+  await page.getByLabel('Szukaj w sieci').blur()
+  await page.keyboard.press('Escape')
+  await expect(wstep).toContainText('Do czego służy Sieć')
+
   // legenda i podpowiedź w płótnie
   await expect(siec.locator('.siec-legenda li')).toHaveCount(5)
   await expect(siec.locator('.siec-pomoc')).toContainText('Esc odznacza')

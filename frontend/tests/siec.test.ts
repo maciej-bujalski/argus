@@ -8,6 +8,8 @@ import {
   liczWidoczneKrawedzie,
   najwazniejsze,
   poziomPrzyblizenia,
+  przykladySieci,
+  rozsunPodpisy,
   srodkiSkupisk,
   folderDokumentu,
   idDokumentowZrodel,
@@ -268,6 +270,78 @@ describe('układ w skupiskach', () => {
     const start = performance.now()
     zbudujGraf(duze)
     expect(performance.now() - start).toBeLessThan(1000)
+  })
+})
+
+// Dane jak u autora: trzy grupy (80/75/20 dokumentów), 20 narzędzi wspólnych dla dwóch pierwszych
+function grafTrzechGrup(): GrafDane {
+  const byty: GrafDane['byty'] = []
+  const relacje: GrafDane['relacje'] = []
+  const rozmiary = [80, 75, 20]
+  rozmiary.forEach((n, gi) => {
+    byty.push({ id: `g:G${gi}/`, nazwa: `G${gi}`, rodzaj: 'grupa', obszar: 'projekty', waga: n })
+    for (let d = 0; d < n; d++) {
+      const id = `d:G${gi}/p${d}.md`
+      byty.push({ id, nazwa: `p${d}.md`, rodzaj: 'dokument', obszar: 'projekty', waga: 3 })
+      relacje.push({ od: `g:G${gi}/`, do: id, rodzaj: 'zawiera', waga: 1 })
+      if (d > 0) relacje.push({ od: id, do: `d:G${gi}/p${d - 1}.md`, rodzaj: 'podobny', waga: 0.8 })
+      for (let k = 0; k < 3; k++) relacje.push({ od: id, do: `n:t${(d * 3 + k) % 20}`, rodzaj: 'uzywa', waga: 1 })
+    }
+  })
+  for (let t = 0; t < 20; t++) byty.push({ id: `n:t${t}`, nazwa: `T${t}`, rodzaj: 'narzedzie', obszar: 'projekty', waga: 30 })
+  // trzecia grupa ma własne pojęcia
+  for (let d = 0; d < 20; d++) relacje.push({ od: `d:G2/p${d}.md`, do: `n:t${d}`, rodzaj: 'uzywa', waga: 1 })
+  return { byty, relacje, statystyki: { byty: byty.length, relacje: relacje.length, pominiete_byty: 0 } }
+}
+
+describe('rozsunięcie dużych skupisk', () => {
+  it('środki dwóch największych skupisk dzieli więcej niż suma ich mediany promieni', () => {
+    const dane3 = grafTrzechGrup()
+    const g = zbudujGraf(dane3)
+    const srodki = srodkiSkupisk(g, dane3)
+    const medianaPromieni = (s: (typeof srodki)[number]) => {
+      const r = s.czlonkowie.map((id) => Math.hypot(g.getNodeAttribute(id, 'x') - s.x, g.getNodeAttribute(id, 'y') - s.y)).sort((a, b) => a - b)
+      return r[r.length >> 1]
+    }
+    const [a, b] = srodki
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(2 * (medianaPromieni(a) + medianaPromieni(b)))
+  })
+})
+
+describe('przykladySieci', () => {
+  it('wybiera narzędzie, pojęcie i grupę o największej wadze', () => {
+    const w = przykladySieci({
+      byty: [
+        { id: 'g:a/', nazwa: 'a', rodzaj: 'grupa', obszar: 'projekty', waga: 3 },
+        { id: 'g:b/', nazwa: 'b', rodzaj: 'grupa', obszar: 'projekty', waga: 9 },
+        { id: 'n:sql', nazwa: 'SQL', rodzaj: 'narzedzie', obszar: 'projekty', waga: 2 },
+        { id: 'n:py', nazwa: 'Python', rodzaj: 'narzedzie', obszar: 'projekty', waga: 7 },
+        { id: 'p:x', nazwa: 'popyt', rodzaj: 'pojecie', obszar: 'projekty', waga: 4 },
+      ],
+      relacje: [],
+      statystyki: { byty: 5, relacje: 0, pominiete_byty: 0 },
+    })
+    expect(w).toEqual([
+      { id: 'n:py', tekst: 'Gdzie używam Python?' },
+      { id: 'p:x', tekst: 'Co łączy się z popyt?' },
+      { id: 'g:b/', tekst: 'Pokaż skupisko b' },
+    ])
+  })
+  it('pomija rodzaje, których nie ma w danych', () => {
+    expect(przykladySieci({ byty: [], relacje: [], statystyki: { byty: 0, relacje: 0, pominiete_byty: 0 } })).toEqual([])
+  })
+})
+
+describe('rozsunPodpisy', () => {
+  it('rozsuwa nachodzące podpisy w pionie, nienachodzące zostawia', () => {
+    const w = rozsunPodpisy([
+      { x: 100, y: 200, szer: 120, wys: 40 },
+      { x: 150, y: 200, szer: 120, wys: 40 },
+      { x: 600, y: 200, szer: 120, wys: 40 },
+    ])
+    expect(w[0].y).toBe(200)
+    expect(w[1].y).toBe(160)
+    expect(w[2].y).toBe(200)
   })
 })
 

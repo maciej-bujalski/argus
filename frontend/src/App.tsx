@@ -6,20 +6,30 @@ import { dlugaOdpowiedz, liczba, liczbaDz, odmiana } from './format'
 import { usePolaczenie } from './polaczenie'
 import { kolorObszaru } from './uklad'
 import { PodgladZrodla, TekstZOdnosnikami, Zrodla } from './hud/Zrodla'
-import type { Zrodlo } from './typy'
+import type { Byt, RodzajBytu, Zrodlo } from './typy'
+import Siec from './siec/Siec'
+import { useGrafDane } from './siec/dane'
+import { FiltrySieci, WybranyByt } from './siec/Panele'
+import { RODZAJE } from './siec/graf'
 
 const godzina = () => new Date().toLocaleTimeString('pl-PL')
 const BRAK = '—'
 const MAX_WPISOW = 9
 
+type Widok = 'rdzen' | 'siec'
+
 // Zakładki z dalszych etapów: nieaktywne, podpis pokazuje się po najechaniu
-const ZAKLADKI = [
-  { nazwa: 'Rdzeń', etap: null },
-  { nazwa: 'Sieć', etap: 3 },
+const ZAKLADKI: { nazwa: string; etap: number | null; widok?: Widok }[] = [
+  { nazwa: 'Rdzeń', etap: null, widok: 'rdzen' },
+  { nazwa: 'Sieć', etap: null, widok: 'siec' },
   { nazwa: 'Live', etap: 4 },
   { nazwa: 'Miasto', etap: 7 },
   { nazwa: 'Dane', etap: 6 },
 ]
+const WSZYSTKIE_RODZAJE: ReadonlySet<string> = new Set(RODZAJE.map((r) => r.rodzaj))
+
+// Dokument z grafu jako „źródło” dla istniejącego podglądu pliku (nr 0 = bez odnośnika [n])
+const zrodloDokumentu = (b: Byt): Zrodlo => ({ nr: 0, sciezka: b.id.slice(2), obszar: b.obszar, naglowek: '', cytat: '', wynik: 0 })
 
 // Ozdobny kod z id węzła (stały dla danego węzła)
 function kodWezla(id: string): string {
@@ -39,6 +49,18 @@ export default function App() {
   const [otwarte, setOtwarte] = useState<Zrodlo | null>(null) // źródło w podglądzie
   const zamknijPodglad = useCallback(() => setOtwarte(null), [])
   const fps = useFps()
+  const [widok, setWidok] = useState<Widok>('rdzen')
+  const graf = useGrafDane(polaczony)
+  const [rodzaje, setRodzaje] = useState<ReadonlySet<string>>(WSZYSTKIE_RODZAJE)
+  const [wybranyByt, setWybranyByt] = useState<string | null>(null)
+  const przelaczRodzaj = useCallback((r: RodzajBytu) => {
+    setRodzaje((stare) => {
+      const nowe = new Set(stare)
+      if (nowe.has(r)) nowe.delete(r)
+      else nowe.add(r)
+      return nowe
+    })
+  }, [])
 
   const wezly = useMemo(() => swiat?.wezly ?? [], [swiat])
   const wolny = polaczony && stan === 'czuwanie'
@@ -140,7 +162,7 @@ export default function App() {
     ['Rozpoznawanie mowy', glos.dostepne ? 'ok' : 'off', glos.dostepne ? 'Chrome' : 'brak'],
     ['Synteza mowy', syntezaOk ? 'ok' : 'off', syntezaOk ? 'pl-PL' : 'brak'],
     ['Świat wiedzy', swiat ? 'ok' : 'off', swiat ? `${liczba(new Set(swiat.wezly.map((w) => w.obszar)).size)} obsz.` : BRAK],
-    ['Graf wiedzy', 'off', 'etap 3'],
+    ['Graf wiedzy', graf ? 'ok' : 'off', graf ? `${liczba(graf.byty.length)} ${odmiana(graf.byty.length, ['byt', 'byty', 'bytów'])}` : BRAK],
     ['Internet', 'off', 'etap 4'],
     ['Agent zadań', 'off', 'etap 4'],
     ['Miasto 3D', 'off', 'etap 7'],
@@ -151,8 +173,9 @@ export default function App() {
   const maxAkt = Math.max(1, ...aktywnosc)
 
   return (
-    <div className={`app stan-${stan}`}>
-      <div className="scena"><Scena stan={stan} wezly={wezly} fokus={wezel?.id ?? null} /></div>
+    <div className={`app stan-${stan} widok-${widok}`}>
+      {widok === 'rdzen' && <div className="scena"><Scena stan={stan} wezly={wezly} fokus={wezel?.id ?? null} /></div>}
+      {widok === 'siec' && <Siec dane={graf} rodzaje={rodzaje} wybrany={wybranyByt} onWybierz={setWybranyByt} zrodla={zrodla} />}
       <div className="siatka-hud" />
       <i className="naroznik n-lg" /><i className="naroznik n-pg" /><i className="naroznik n-ld" /><i className="naroznik n-pd" />
 
@@ -162,14 +185,17 @@ export default function App() {
           <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" /><circle cx="20" cy="20" r="11" className="l2" /><path d="M12 15h16l-8 14z" /></svg>
           <div>
             <h1>A.R.G.U.S</h1>
-            <p>Lokalny rdzeń · etap 2 · <span className="mig">●</span> {polaczony ? 'online' : 'offline'}</p>
+            <p>Lokalny rdzeń · etap 3 · <span className="mig">●</span> {polaczony ? 'online' : 'offline'}</p>
           </div>
         </div>
         <nav>
           {ZAKLADKI.map((z, i) => (
             <button
               key={z.nazwa}
-              className={i === 0 ? 'akt' : ''}
+              type="button"
+              className={z.widok === widok ? 'akt' : ''}
+              onClick={z.widok ? () => setWidok(z.widok!) : undefined}
+              aria-pressed={z.widok ? z.widok === widok : undefined}
               disabled={z.etap !== null}
               aria-disabled={z.etap !== null}
               title={z.etap !== null ? `etap ${z.etap}` : undefined}
@@ -188,6 +214,9 @@ export default function App() {
 
       {/* lewa kolumna */}
       <aside className="kolumna lewa">
+        {widok === 'siec' ? (
+          <FiltrySieci dane={graf} rodzaje={rodzaje} onPrzelacz={przelaczRodzaj} wybrany={wybranyByt} onWybierz={setWybranyByt} />
+        ) : (
         <Panel kod="A·01" tytul="Moduły systemu" status={`${aktywneModuly}/${moduly.length}`}>
           <ul className="moduly">
             {moduly.map(([n, s, opis]) => (
@@ -199,6 +228,7 @@ export default function App() {
             ))}
           </ul>
         </Panel>
+        )}
         <Panel kod="A·02" tytul="Sygnał głosowy" status={etykietaStanu}>
           <Oscyloskop stan={stan} />
           <div className="podpis-osc"><span>pl-PL</span><span>mikrofon {glos.slucha ? 'słucha' : 'cisza'}</span><span>nasłuch {glos.nasluch ? 'wł.' : 'wył.'}</span></div>
@@ -231,6 +261,9 @@ export default function App() {
             <Luk wartosc={Math.min(wymiany / 20, 1)} tekst={liczba(wymiany)} etykieta="wymiany" />
           </div>
         </Panel>
+        {widok === 'siec' ? (
+          <WybranyByt dane={graf} wybrany={wybranyByt} onWybierz={setWybranyByt} onPodglad={(b) => setOtwarte(zrodloDokumentu(b))} />
+        ) : (
         <Panel kod="B·02" tytul="Fokus rdzenia" status={stan === 'mysle' ? 'analiza' : 'skan'} className="fokus">
           <div className="fokus-glowa" style={{ ['--k' as string]: stan === 'mysle' ? 'var(--szkarlat)' : wezel ? kolorObszaru(wezel.obszar) : 'var(--cyjan)' }}>
             <span className="romb" />
@@ -244,6 +277,7 @@ export default function App() {
             <dt>Powiązania</dt><dd>{swiat ? liczba(swiat.liczba_polaczen) : BRAK}</dd>
           </dl>
         </Panel>
+        )}
         <Zrodla
           zrodla={zrodla}
           zadanoPytanie={zadanoPytanie}
@@ -253,22 +287,23 @@ export default function App() {
           onOtworz={setOtwarte}
         />
         {/* aktywnosc_24h: pliki świata wg godziny modyfikacji (z całego okresu, nie z ostatniej doby) */}
-        <Panel kod="B·04" tytul="Aktywność plików" status="wg godz.">
+        {/* w widoku Sieć miejsce po wykresie aktywności dostają źródła (podświetlone też w sieci) */}
+        {widok === 'rdzen' && <Panel kod="B·04" tytul="Aktywność plików" status="wg godz.">
           <div className="slupki">
             {(aktywnosc.length ? aktywnosc : Array(24).fill(0)).map((x, i) => (
               <i key={i} style={{ height: `${(0.08 + 0.92 * (x / maxAkt)) * 100}%` }} className={i === new Date().getHours() ? 'teraz' : ''} />
             ))}
           </div>
           <div className="podpis-osc"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
-        </Panel>
+        </Panel>}
       </aside>
 
       {/* środek: podpis rdzenia */}
-      <div className="podpis-rdzenia">
+      {widok === 'rdzen' && <div className="podpis-rdzenia">
         <span className="linia" />
         <div><b>{etykietaStanu}</b><small>rdzeń{wezel ? ` · ${wezel.nazwa.toLowerCase()}` : ''}</small></div>
         <span className="linia" />
-      </div>
+      </div>}
 
       {/* dół: rozmowa */}
       <section className="rozmowa">

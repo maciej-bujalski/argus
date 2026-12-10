@@ -36,6 +36,7 @@ export default defineConfig({
     ? [{ name: 'zrzut', testMatch: 'zrzut.spec.ts', use: { ...przegladarka, baseURL: `http://localhost:${VITE}` } }]
     : [
         { name: 'rdzen', testMatch: 'rdzen.spec.ts', use: { ...przegladarka, baseURL: `http://localhost:${VITE}` } },
+        { name: 'siec', testMatch: 'siec.spec.ts', use: { ...przegladarka, baseURL: `http://localhost:${VITE}` } },
         { name: 'offline', testMatch: 'offline.spec.ts', use: { ...przegladarka, baseURL: `http://localhost:${VITE_OFFLINE}` } },
       ],
   webServer: [

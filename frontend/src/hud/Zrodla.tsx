@@ -214,7 +214,7 @@ export function PodgladZrodla({ zrodlo, onZamknij }: { zrodlo: Zrodlo; onZamknij
         style={{ ['--k' as string]: kolorObszaru(zrodlo.obszar) }}
       >
         <header>
-          <span className="zr-nr">[{zrodlo.nr}]</span>
+          {zrodlo.nr > 0 && <span className="zr-nr">[{zrodlo.nr}]</span>}
           <div className="podglad-nazwa">
             <h2 id="podglad-tytul">{nazwaPliku(zrodlo.sciezka)}</h2>
             <small>{zrodlo.sciezka}</small>

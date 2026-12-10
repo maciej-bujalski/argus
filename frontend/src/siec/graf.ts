@@ -1,8 +1,17 @@
 // Czysta logika widoku Sieć: budowa grafu graphology, kolory, rozmiary, filtry i szukanie.
 import Graph from 'graphology'
 import forceAtlas2 from 'graphology-layout-forceatlas2'
-import type { Byt, GrafDane, Zrodlo } from '../typy'
+import type { Byt, GrafDane, RodzajBytu, Zrodlo } from '../typy'
 import { kolorObszaru } from '../uklad'
+
+// Rodzaje bytów w kolejności filtrów, z podpisami do HUD
+export const RODZAJE: { rodzaj: RodzajBytu; nazwa: string; jeden: string }[] = [
+  { rodzaj: 'grupa', nazwa: 'Grupy', jeden: 'grupa' },
+  { rodzaj: 'dokument', nazwa: 'Dokumenty', jeden: 'dokument' },
+  { rodzaj: 'narzedzie', nazwa: 'Narzędzia', jeden: 'narzędzie' },
+  { rodzaj: 'pojecie', nazwa: 'Pojęcia', jeden: 'pojęcie' },
+  { rodzaj: 'nazwa', nazwa: 'Nazwy własne', jeden: 'nazwa' },
+]
 
 const KOLOR_NARZEDZIA = '#ffd166'
 const KOLOR_POJECIA = '#e6f7ff'
@@ -36,6 +45,16 @@ function hasz01(tekst: string): number {
     h = Math.imul(h, 16777619)
   }
   return (h >>> 0) / 4294967296
+}
+
+// Sigma miesza kolory w WebGL jak przy alfie przemnożonej (blendFunc ONE, ONE_MINUS_SRC_ALPHA), więc
+// zwykłe rgba z alfą 0,18 świeciłoby prawie pełną jasnością. Przemnażamy składowe przez alfę sami.
+export function przemnozAlfe(kolor: string): string {
+  const m = /^rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/.exec(kolor)
+  if (!m) return kolor
+  const a = Number(m[4])
+  const [r, g, b] = [m[1], m[2], m[3]].map((x) => Math.round(Number(x) * a))
+  return `rgba(${r},${g},${b},${a})`
 }
 
 export function zbudujGraf(dane: GrafDane): Graph {

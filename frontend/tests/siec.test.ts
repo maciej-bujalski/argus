@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   idDokumentowZrodel,
   kolorBytu,
+  przemnozAlfe,
   rozmiarBytu,
   sasiedzi,
   szukajBytow,
@@ -41,6 +42,17 @@ describe('zbudujGraf', () => {
       expect(atr.y).toBe(b.getNodeAttribute(id, 'y'))
       expect(Number.isFinite(atr.x)).toBe(true)
     })
+  })
+  it('druga relacja innego rodzaju między tą samą parą jest pomijana', () => {
+    const podwojna: GrafDane = {
+      ...dane,
+      relacje: [
+        { od: 'd:projekty/a.md', do: 'd:kariera/b.md', rodzaj: 'odwoluje_sie', waga: 1 },
+        { od: 'd:projekty/a.md', do: 'd:kariera/b.md', rodzaj: 'podobny', waga: 1 },
+      ],
+    }
+    const g = zbudujGraf(podwojna)
+    expect(g.size).toBe(1)
   })
   it('węzły mają kolor, rozmiar i etykietę', () => {
     const g = zbudujGraf(dane)
@@ -102,5 +114,15 @@ describe('idDokumentowZrodel', () => {
   it('pomija nieistniejące', () => {
     const zr = [{ sciezka: 'projekty/a.md' }, { sciezka: 'brak.md' }] as Zrodlo[]
     expect(idDokumentowZrodel(zr, dane)).toEqual(['d:projekty/a.md'])
+  })
+})
+
+describe('przemnozAlfe', () => {
+  it('przemnaża składowe rgba przez alfę (mieszanie w WebGL Sigmy)', () => {
+    expect(przemnozAlfe('rgba(120,200,255,0.18)')).toBe('rgba(22,36,46,0.18)')
+    expect(przemnozAlfe('rgba(100, 100, 100, 0.5)')).toBe('rgba(50,50,50,0.5)')
+  })
+  it('inne zapisy bez zmian', () => {
+    expect(przemnozAlfe('#ff2944')).toBe('#ff2944')
   })
 })

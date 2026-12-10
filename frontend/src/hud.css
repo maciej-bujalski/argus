@@ -298,3 +298,66 @@ nav button[data-etap]:hover::after { content: attr(data-etap); position: absolut
   background: linear-gradient(90deg, rgba(3, 10, 18, 0.88), rgba(3, 10, 18, 0.7)); backdrop-filter: blur(6px);
   scrollbar-width: thin; scrollbar-color: var(--cyjan-s) transparent; }
 @media (max-height: 820px) { .odp.dluga { max-height: 22vh; } }
+
+/* ---------- widok Sieć (etap 3) ---------- */
+/* płótno leży między kolumnami i nad polem rozmowy, więc etykiety Sigmy nie wchodzą pod panele */
+.siec { position: absolute; left: 346px; right: 346px; top: 92px; bottom: 236px; z-index: 3;
+  border: 1px solid var(--cyjan-ss);
+  background:
+    radial-gradient(ellipse at 50% 50%, rgba(79, 214, 255, 0.05), transparent 70%),
+    linear-gradient(rgba(79, 214, 255, 0.035) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(90deg, rgba(79, 214, 255, 0.035) 1px, transparent 1px) 0 0 / 40px 40px; }
+.siec::before, .siec::after { content: ''; position: absolute; width: 14px; height: 14px; pointer-events: none; z-index: 1; }
+.siec::before { left: -1px; top: -1px; border-left: 1px solid var(--cyjan); border-top: 1px solid var(--cyjan); }
+.siec::after { right: -1px; bottom: -1px; border-right: 1px solid var(--szkarlat); border-bottom: 1px solid var(--szkarlat); }
+.siec-plotno { position: absolute; inset: 0; }
+.siec-komunikat { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px;
+  font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tekst-s); }
+.siec-podpis, .siec-pomoc { position: absolute; left: 12px; pointer-events: none; font-family: var(--mono); font-size: 9.5px;
+  letter-spacing: 0.14em; text-transform: uppercase; color: var(--tekst-ss); display: flex; gap: 14px; }
+.siec-podpis { top: 9px; color: var(--tekst-s); }
+.siec-pomoc { bottom: 8px; }
+.siec-zrodla { color: #ff8394; }
+.siec-zrodla::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%;
+  background: var(--szkarlat); box-shadow: 0 0 6px var(--szkarlat); }
+@media (max-width: 1250px) { .siec { left: 296px; right: 296px; } }
+
+/* Filtry sieci */
+.rodzaje { list-style: none; display: grid; gap: 4px; }
+.rodzaje label { display: grid; grid-template-columns: 13px 8px 1fr auto; align-items: center; gap: 9px; cursor: pointer;
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tekst); padding: 2px 0; }
+.rodzaje input { appearance: none; width: 13px; height: 13px; margin: 0; border: 1px solid var(--cyjan-s); background: rgba(79, 214, 255, 0.04);
+  display: grid; place-items: center; cursor: pointer; }
+.rodzaje input::after { content: ''; width: 7px; height: 7px; background: var(--cyjan); box-shadow: 0 0 6px var(--cyjan); transform: scale(0); transition: transform 0.15s; }
+.rodzaje input:checked::after { transform: scale(1); }
+.rodzaje input:focus-visible { outline: 1px solid var(--cyjan); outline-offset: 2px; }
+.rodzaje .znak { width: 7px; height: 7px; border-radius: 50%; background: var(--k); box-shadow: 0 0 6px var(--k); }
+.rodzaje .ile { font-style: normal; color: var(--cyjan-j); }
+.rodzaje li:has(input:not(:checked)) label { color: var(--tekst-ss); }
+.rodzaje li:has(input:not(:checked)) .znak { opacity: 0.3; box-shadow: none; }
+.rodzaje li:has(input:not(:checked)) .ile { color: var(--tekst-ss); }
+.szukaj-sieci { margin-top: 10px; border: 1px solid var(--cyjan-s); background: rgba(3, 10, 18, 0.6); display: flex; align-items: center; padding: 0 9px; }
+.szukaj-sieci::before { content: '›'; color: var(--szkarlat); font-family: var(--mono); margin-right: 7px; }
+.szukaj-sieci input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; padding: 6px 0; font-family: var(--mono); font-size: 11.5px; color: var(--tekst); letter-spacing: 0.04em; }
+.szukaj-sieci input::placeholder { color: var(--tekst-ss); }
+.szukaj-sieci:focus-within { border-color: var(--cyjan); box-shadow: 0 0 12px var(--cyjan-ss); }
+.wyniki-sieci, .sasiedzi { list-style: none; display: grid; gap: 2px; margin-top: 7px; }
+.wyniki-sieci button, .sasiedzi button { width: 100%; display: grid; grid-template-columns: 7px 1fr auto; align-items: center; gap: 8px; text-align: left;
+  padding: 3px 7px; border: 0; border-left: 2px solid transparent; background: none; cursor: pointer; }
+.wyniki-sieci button:hover, .sasiedzi button:hover, .wyniki-sieci button:focus-visible, .sasiedzi button:focus-visible, .wyniki-sieci button.akt {
+  outline: 0; border-left-color: var(--k, var(--cyjan)); background: linear-gradient(90deg, rgba(79, 214, 255, 0.12), transparent); }
+.wyniki-sieci i, .sasiedzi i { width: 6px; height: 6px; transform: rotate(45deg); background: var(--k); box-shadow: 0 0 5px var(--k); }
+.wyniki-sieci b, .sasiedzi b { font-weight: 600; font-size: 13px; letter-spacing: 0.04em; color: #eaf8ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wyniki-sieci small, .sasiedzi small { font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--tekst-s); }
+.filtry-sieci .zr-pusto { margin-top: 8px; }
+
+/* Wybrany byt: lista sąsiadów przewija się w panelu, żeby zostało miejsce na źródła */
+.wybrany-byt .fokus-glowa div { min-width: 0; }
+.wybrany-byt .fokus-glowa b, .wybrany-byt .fokus-glowa small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wybrany-byt .fokus-glowa .romb { flex: none; }
+.podglad-bytu { margin-top: 9px; }
+.sasiedzi { max-height: 132px; overflow-y: auto; mask-image: linear-gradient(180deg, #000 calc(100% - 12px), transparent); padding-bottom: 6px; padding-top: 6px; border-top: 1px solid var(--cyjan-ss); scrollbar-width: thin; scrollbar-color: var(--cyjan-s) transparent; }
+@media (max-height: 820px) { .sasiedzi { max-height: 92px; } }
+/* opis modułu w jednej linii (np. „203 byty” przy grafie wiedzy) */
+.moduly li { grid-template-columns: 1fr 64px minmax(46px, auto); }
+.moduly li em { white-space: nowrap; }

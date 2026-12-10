@@ -77,3 +77,41 @@ def test_wspolwystepowanie_prog_i_kolejnosc():
 def test_deterministyczne(dokumenty_demo):
     assert pojecia(dokumenty_demo) == pojecia(list(dokumenty_demo))
     assert nazwy(dokumenty_demo) == nazwy(list(dokumenty_demo))
+
+
+def _tlo(prefiks: str) -> list[Dokument]:
+    return [_dok(f"{prefiks}{i}.md", f"Osobny temat {slowo} i {slowo}ek, numer {i}.")
+            for i, slowo in enumerate(["gotowanie", "szachy", "ogrodnictwo", "malarstwo",
+                                       "fotografia", "zeglarstwo", "wspinaczka", "rzezba"])]
+
+
+def test_pliki_kodu_poza_pojeciami_i_nazwami():
+    dokumenty = [
+        _dok("a.sql", "SELECT kolumna FROM tabela; SELECT kolumna FROM tabela"),
+        _dok("b.sql", "SELECT kolumna FROM tabela"),
+        _dok("a.py", "self.df = df; self.df.dopasuj(df)"),
+        _dok("b.py", "self.df = df"),
+    ] + _tlo("t")
+    wynik = pojecia(dokumenty)
+    ns = nazwy(dokumenty)
+    for w in ("a.sql", "b.sql", "a.py", "b.py"):
+        assert wynik[w] == [] and ns[w] == []
+
+
+def test_nazwy_bez_slow_kluczowych_sql():
+    dokumenty = [_dok("a.md", "Zapytanie SELECT i WHERE."), _dok("b.md", "Znów SELECT oraz WHERE.")]
+    assert nazwy(dokumenty) == {"a.md": [], "b.md": []}
+
+
+def test_pojecie_narzedzia_pomijane():
+    dokumenty = [_dok("a.md", "Warstwy w dbt, dbt i dbt."), _dok("b.md", "Modele dbt oraz dbt.")] + _tlo("t")
+    klucze = {k for lista in pojecia(dokumenty).values() for k, _, _ in lista}
+    assert "dbt" not in klucze
+
+
+def test_miesiace_i_slowa_ogolne_nie_sa_pojeciami():
+    dokumenty = [_dok("a.md", "Spotkanie lipca. Każde zadanie, powyżej normy."),
+                 _dok("b.md", "Wyjazd lipca. Każde zadanie, powyżej normy.")] + _tlo("t")
+    klucze = {k for lista in pojecia(dokumenty).values() for k, _, _ in lista}
+    assert not {"lipca", "kazde", "powyz"} & klucze
+    assert "zadan" in klucze

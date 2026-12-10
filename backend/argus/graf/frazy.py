@@ -16,8 +16,24 @@ MAKS_DF_UDZIAL = 0.4
 MALY_KORPUS = 5  # poniżej tej liczby dokumentów df nie ma sensu jako filtr
 MAKS_NGRAM = 3
 MAKS_WSPOL = 400
-WAGA_SCIEZKI = 3  # słowo z nazwy pliku lub folderu liczy się tyle razy, co trzy wystąpienia w tekście
-STOP_NAZWY = frozenset({"PL", "OK", "ID", "PDF", "CSV", "TODO", "README"})
+# Nazwa folderu i pliku mówi o dokumencie więcej niż pojedyncze zdanie: bez tego "rowery" w README projektu
+# o rowerach lądowały dopiero na 10. miejscu. Słowo ze ścieżki liczy się jak tyle wystąpień w tekście.
+WAGA_SCIEZKI = 3
+STOP_NAZWY = frozenset({"PL", "OK", "ID", "PDF", "CSV", "TODO", "README"} | set("""
+SELECT FROM WHERE JOIN AND OR NOT NULL GROUP ORDER BY AS ON IN IS LEFT RIGHT INNER OUTER CASE WHEN
+THEN ELSE END WITH UNION INSERT UPDATE DELETE CREATE TABLE VIEW HAVING LIMIT DISTINCT COUNT SUM AVG
+MIN MAX TRUE FALSE
+""".split()))
+# Pojęciami liczymy tylko dokumenty tekstowe; pliki kodu zostają przy narzędziach i linkach
+ROZSZERZENIA_TEKSTU = (".md", ".txt", ".pdf", ".docx")
+# Słowa bez treści, które nie są w STOP wyszukiwarki, a wpadały do czołówki w demo (podane z odmianą;
+# porównujemy po kluczu, więc "kazde", "kazda" i "kazdy" to osobne wpisy, a "lipca" łapie też "lipcu")
+STOP_POJECIA_SLOWA = """
+każdy każda każde każdego wszystko wszystkie rzecz rzeczy sposób sposoby przykład przykłady powyżej
+poniżej zostaje zostały również także tylko kilka wiele można trzeba jeszcze dlatego bardzo
+styczeń stycznia luty lutego marzec marca kwiecień kwietnia maj maja czerwiec czerwca lipiec lipca
+lipcu sierpień sierpnia wrzesień września październik października listopad listopada grudzień grudnia
+""".split()
 
 _SLOWO = re.compile(r"[a-ząćęłńóśźż0-9]+")
 _NAZWA = re.compile(r"\b[A-ZĄĆĘŁŃÓŚŹŻ][A-ZĄĆĘŁŃÓŚŹŻ0-9]{1,7}\b")
@@ -31,6 +47,22 @@ def _stop(slowo: str) -> bool:
 
 def _klucz_slowa(slowo: str) -> str:
     return slowo.translate(_OGONKI)[:PREFIKS]
+
+
+STOP_POJECIA = frozenset(_klucz_slowa(s) for s in STOP_POJECIA_SLOWA)
+
+
+def _klucze_narzedzi() -> frozenset[str]:
+    """Klucze nazw i aliasów narzędzi w tej samej postaci co klucze pojęć."""
+    return frozenset("-".join(_klucz_slowa(s) for s in _SLOWO.findall(n.lower()))
+                     for kanon, aliasy in NARZEDZIA.items() for n in (kanon, *aliasy))
+
+
+_KLUCZE_NARZEDZI = _klucze_narzedzi()
+
+
+def _tekstowy(d: Dokument) -> bool:
+    return d.wzgledna.lower().endswith(ROZSZERZENIA_TEKSTU)
 
 
 def _ciagi_slow(tekst: str):
@@ -55,7 +87,8 @@ def _ngramy_dokumentu(tekst: str) -> Counter[tuple[str, ...]]:
         for dlugosc in range(1, MAKS_NGRAM + 1):
             for i in range(len(ciag) - dlugosc + 1):
                 ngram = tuple(ciag[i:i + dlugosc])
-                if _stop(ngram[0]) or _stop(ngram[-1]):
+                if _stop(ngram[0]) or _stop(ngram[-1]) or \
+                        _klucz_slowa(ngram[0]) in STOP_POJECIA or _klucz_slowa(ngram[-1]) in STOP_POJECIA:
                     continue
                 licznik[ngram] += 1
     return licznik
@@ -77,6 +110,9 @@ def pojecia(dokumenty: list[Dokument],
     """wzgledna -> [(klucz, nazwa wyświetlana, wynik TF-IDF)], najlepsze pierwsze.
 
     Klucz to prefiksy słów złączone `-`, więc odmiany ("prognoza", "prognozie") są jednym pojęciem."""
+    wynik: dict[str, list[tuple[str, str, float]]] = {
+        d.wzgledna: [] for d in dokumenty if not _tekstowy(d)}
+    dokumenty = [d for d in dokumenty if _tekstowy(d)]
     n = len(dokumenty)
     tf_dok: dict[str, Counter[tuple[str, ...]]] = {}  # klucz (krotka kluczy słów) -> licznik
     formy: dict[tuple[str, ...], Counter[str]] = {}
@@ -98,9 +134,9 @@ def pojecia(dokumenty: list[Dokument],
     min_df = 1 if n < MALY_KORPUS else MIN_DF
     nazwa_klucza = {k: min(f.items(), key=lambda p: (-p[1], p[0]))[0] for k, f in formy.items()}
 
-    wynik: dict[str, list[tuple[str, str, float]]] = {}
     for d in dokumenty:
-        kandydaci = [k for k in tf_dok[d.wzgledna] if min_df <= df[k] <= maks_df]
+        kandydaci = [k for k in tf_dok[d.wzgledna] if min_df <= df[k] <= maks_df
+                     and "-".join(k) not in _KLUCZE_NARZEDZI]  # narzędzie ma własny byt
         # Podfraza o tym samym df co zawierający ją dłuższy n-gram jest tym samym pojęciem
         kandydaci = [k for k in kandydaci if not any(
             len(inny) > len(k) and df[inny] == df[k] and _podfraza(k, inny) for inny in kandydaci)]
@@ -119,7 +155,7 @@ def nazwy(dokumenty: list[Dokument]) -> dict[str, list[tuple[str, str]]]:
     narzedzia = _nazwy_narzedzi()
     w_dokumencie = {
         d.wzgledna: {t for t in _NAZWA.findall(d.tekst)
-                     if t not in STOP_NAZWY and t.lower() not in narzedzia}
+                     if t not in STOP_NAZWY and t.lower() not in narzedzia} if _tekstowy(d) else set()
         for d in dokumenty}
     df = Counter(t for tokeny in w_dokumencie.values() for t in tokeny)
     return {wzgledna: sorted((_slug(t), t) for t in tokeny if df[t] >= 2)

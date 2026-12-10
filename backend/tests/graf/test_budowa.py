@@ -80,20 +80,23 @@ def test_podobne_progi():
 
 
 def test_podobne_najwyzej_trzech_sasiadow_i_bez_duplikatow():
-    # sześć niemal identycznych dokumentów: próg nie odcina nikogo, ogranicza tylko limit sąsiadów
-    rng = np.random.default_rng(1)
-    macierz = np.ones((6, 8), dtype=np.float32) + 0.01 * rng.standard_normal((6, 8)).astype(np.float32)
-    macierz /= np.linalg.norm(macierz, axis=1, keepdims=True)
-    nazwy = [f"d{i}" for i in range(6)]
+    # sześć dokumentów w jednej płaszczyźnie pod kątami (kosinus = cos różnicy kątów) i 30 ortogonalnych
+    # wypełniaczy: wszystkie pary skupiska mają kosinus >= 0,95, więc próg (podłoga 0,5) nikogo nie odcina
+    # i o wyniku decyduje wyłącznie limit sąsiadów
+    katy = np.radians([0, 1, 3, 7, 12, 18])
+    macierz = np.zeros((36, 32), dtype=np.float32)
+    macierz[:6, 0], macierz[:6, 1] = np.cos(katy), np.sin(katy)
+    macierz[6:, 2:] = np.eye(30)
+    nazwy = [f"d{i:02d}" for i in range(36)]
 
     relacje = podobne_dokumenty(nazwy, macierz)
 
-    pary = [(r.od, r.do) for r in relacje]
-    assert len(pary) == len(set(pary))
-    assert all(od < do for od, do in pary)
-    for n in nazwy:
-        assert sum(n in p for p in pary) <= 6  # sąsiad z własnej listy plus wybrany przez innych
-    assert len(pary) <= 6 * 3
+    pary = {(r.od, r.do) for r in relacje}
+    assert len(pary) == len(relacje)
+    # każdy bierze 3 najbliższych kątem: d0 {1,2,3}, d1 {0,2,3}, d2 {0,1,3}, d3 {1,2,4}, d4 {2,3,5}, d5 {2,3,4}
+    oczekiwane = {(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3), (3, 4), (2, 4), (4, 5), (3, 5), (2, 5)}
+    assert pary == {(f"d{i:02d}", f"d{j:02d}") for i, j in oczekiwane}
+    assert len(pary) < 15  # bez limitu byłyby wszystkie 15 par skupiska
 
 
 def test_podobne_podloga_odcina_szum():

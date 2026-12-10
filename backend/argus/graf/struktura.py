@@ -66,7 +66,7 @@ def _linki(dokumenty: list[Dokument]) -> set[tuple[str, str]]:
     return pary
 
 
-def _najczestszy_obszar(obszary: list[str]) -> str:
+def najczestszy_obszar(obszary: list[str]) -> str:
     licznik = Counter(obszary)
     return max(KOLEJNOSC_OBSZAROW[::-1], key=lambda o: (licznik.get(o, 0), -KOLEJNOSC_OBSZAROW.index(o)))
 
@@ -103,7 +103,7 @@ def byty_struktury(dokumenty: list[Dokument],
         uzyte_id.add(id_)
         trafienia = uzycia[nazwa]
         byty.append(Byt(id_, nazwa, "narzedzie",
-                        _najczestszy_obszar([d.obszar for d, _ in trafienia]), len(trafienia)))
+                        najczestszy_obszar([d.obszar for d, _ in trafienia]), len(trafienia)))
         relacje += [Relacja(f"d:{d.wzgledna}", id_, "uzywa", float(n)) for d, n in trafienia]
 
     relacje += [Relacja(f"d:{od}", f"d:{do}", "odwoluje_sie") for od, do in sorted(_linki(dokumenty))]

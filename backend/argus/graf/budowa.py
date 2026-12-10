@@ -5,7 +5,7 @@ import numpy as np
 
 from argus.graf.frazy import nazwy, pojecia, wspolwystepowanie
 from argus.graf.model import Byt, Graf, Relacja
-from argus.graf.struktura import _najczestszy_obszar, byty_struktury
+from argus.graf.struktura import najczestszy_obszar, byty_struktury
 from argus.wiedza.indeks import Indeks
 from argus.wiedza.swiat_indeksu import grupy_swiata
 
@@ -16,7 +16,7 @@ MAKS_BYTOW = 300
 SASIEDZI_DOK = 3
 PERCENTYL_DOK = 90.0
 PODLOGA_DOK = 0.5
-TOLERANCJA = 1e-6  # błąd float32 przy prawie identycznych wektorach
+TOLERANCJA = 1e-6  # tylko dla percentyla: identyczne wektory w float32 dają kosinus 1 - 1e-7
 
 
 def podobne_dokumenty(nazwy: list[str], macierz: np.ndarray) -> list[Relacja]:
@@ -29,7 +29,7 @@ def podobne_dokumenty(nazwy: list[str], macierz: np.ndarray) -> list[Relacja]:
         return []
     kosinusy = macierz @ macierz.T
     gora = np.triu_indices(n, k=1)
-    prog = max(float(np.percentile(kosinusy[gora], PERCENTYL_DOK)), PODLOGA_DOK) - TOLERANCJA
+    prog = max(float(np.percentile(kosinusy[gora], PERCENTYL_DOK)) - TOLERANCJA, PODLOGA_DOK)
     pary: dict[tuple[str, str], float] = {}
     for i in range(n):
         # remisy rozstrzyga nazwa, żeby wynik nie zależał od kolejności w pamięci
@@ -91,7 +91,7 @@ def zbuduj_graf(indeks: Indeks, maks_bytow: int = MAKS_BYTOW) -> Graf:
     for id_ in sorted(etykiety):
         nazwa, rodzaj = etykiety[id_]
         dok = wspominajacy[id_]
-        byty.append(Byt(id_, nazwa, rodzaj, _najczestszy_obszar([obszar_dok[w] for w in dok]), len(dok)))
+        byty.append(Byt(id_, nazwa, rodzaj, najczestszy_obszar([obszar_dok[w] for w in dok]), len(dok)))
 
     relacje += wspolwystepowanie(przypisania)
     wzgledne, macierz = indeks.wektory_plikow()

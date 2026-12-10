@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
   etykietaDokumentu,
+  etykietaWidoczna,
+  jasnoscSkupisk,
+  krawedzWidoczna,
+  liczWidoczneKrawedzie,
+  najwazniejsze,
+  poziomPrzyblizenia,
+  srodkiSkupisk,
   folderDokumentu,
   idDokumentowZrodel,
   kolorBytu,
   przemnozAlfe,
+  przygasKolor,
   rozmiarBytu,
   sasiedzi,
   szukajBytow,
@@ -71,12 +79,18 @@ describe('kolorBytu i rozmiarBytu', () => {
     expect(kolorBytu(dane.byty[4])).toBe('#e6f7ff')
     expect(kolorBytu(dane.byty[6])).toBe('#ff8fa3')
   })
-  it('rozmiary wg reguł, maks. 16', () => {
-    expect(rozmiarBytu(dane.byty[0])).toBe(14)
-    expect(rozmiarBytu(dane.byty[1])).toBeCloseTo(4 + Math.log2(8))
-    expect(rozmiarBytu(dane.byty[3])).toBeCloseTo(3 + 2 * Math.log2(4))
-    expect(rozmiarBytu({ ...dane.byty[1], waga: 1e9 })).toBe(16)
-    expect(rozmiarBytu({ ...dane.byty[3], waga: 1e9 })).toBe(16)
+  it('grupy największe, dokumenty małe i jednolite, pozostałe wg liczby dokumentów', () => {
+    const grupa = rozmiarBytu(dane.byty[0])
+    const dokMaly = rozmiarBytu({ ...dane.byty[1], waga: 1 })
+    const dokDuzy = rozmiarBytu({ ...dane.byty[1], waga: 1e9 })
+    const narzMaly = rozmiarBytu({ ...dane.byty[3], waga: 1 })
+    const narzDuzy = rozmiarBytu({ ...dane.byty[3], waga: 1e9 })
+    expect(grupa).toBeGreaterThan(narzDuzy)
+    expect(dokDuzy - dokMaly).toBeLessThanOrEqual(2)
+    expect(dokDuzy).toBeLessThanOrEqual(6)
+    expect(narzDuzy).toBeGreaterThan(dokDuzy * 2)
+    expect(rozmiarBytu({ ...dane.byty[3], waga: 20 })).toBeGreaterThan(rozmiarBytu({ ...dane.byty[3], waga: 3 }))
+    expect(narzMaly).toBeGreaterThanOrEqual(dokMaly)
   })
 })
 
@@ -140,6 +154,14 @@ describe('przemnozAlfe', () => {
   })
 })
 
+describe('przygasKolor', () => {
+  it('miesza kolor z tłem płótna', () => {
+    expect(przygasKolor('#ffffff', 1)).toBe('#ffffff')
+    expect(przygasKolor('#ffffff', 0)).toBe('#030a12')
+    expect(przygasKolor('rgba(1,2,3,0.5)', 0.5)).toBe('rgba(1,2,3,0.5)')
+  })
+})
+
 describe('nazwy dokumentów o tej samej nazwie pliku', () => {
   const powtorzone: GrafDane = {
     byty: [
@@ -162,5 +184,162 @@ describe('nazwy dokumentów o tej samej nazwie pliku', () => {
     const g = zbudujGraf(powtorzone)
     expect(g.getNodeAttribute('d:Projekty/Sad/README.md', 'label')).toBe('Sad/README.md')
     expect(g.getNodeAttribute('d:Notatki/kurs.md', 'label')).toBe('kurs.md')
+  })
+})
+
+// Trzy grupy po 8 dokumentów; dokumenty grupy wspominają wspólne pojęcia, kilka relacji między grupami
+function grafSkupisk(): GrafDane {
+  const byty: GrafDane['byty'] = []
+  const relacje: GrafDane['relacje'] = []
+  const grupy = ['Rowery', 'Sad', 'Kariera']
+  grupy.forEach((g, gi) => {
+    byty.push({ id: `g:${g}/`, nazwa: g, rodzaj: 'grupa', obszar: 'projekty', waga: 8 })
+    for (let p = 0; p < 3; p++) byty.push({ id: `p:${g}-${p}`, nazwa: `${g} ${p}`, rodzaj: 'pojecie', obszar: 'projekty', waga: 4 })
+    for (let d = 0; d < 8; d++) {
+      const id = `d:${g}/plik${d}.md`
+      byty.push({ id, nazwa: `plik${d}.md`, rodzaj: 'dokument', obszar: 'projekty', waga: 3 })
+      relacje.push({ od: `g:${g}/`, do: id, rodzaj: 'zawiera', waga: 1 })
+      relacje.push({ od: id, do: `p:${g}-${d % 3}`, rodzaj: 'wspomina', waga: 2 })
+      if (d > 0) relacje.push({ od: id, do: `d:${g}/plik${d - 1}.md`, rodzaj: 'podobny', waga: 0.8 })
+    }
+    relacje.push({ od: `d:${g}/plik0.md`, do: `p:${grupy[(gi + 1) % 3]}-0`, rodzaj: 'wspomina', waga: 1 })
+  })
+  byty.push({ id: 'n:python', nazwa: 'Python', rodzaj: 'narzedzie', obszar: 'projekty', waga: 3 })
+  for (const g of grupy) relacje.push({ od: `d:${g}/plik1.md`, do: 'n:python', rodzaj: 'uzywa', waga: 1 })
+  return { byty, relacje, statystyki: { byty: byty.length, relacje: relacje.length, pominiete_byty: 0 } }
+}
+
+describe('układ w skupiskach', () => {
+  const skupiska = grafSkupisk()
+  it('deterministyczny także dla większego grafu', () => {
+    const a = zbudujGraf(skupiska)
+    const b = zbudujGraf(skupiska)
+    a.forEachNode((id, atr) => {
+      expect(atr.x).toBe(b.getNodeAttribute(id, 'x'))
+      expect(atr.y).toBe(b.getNodeAttribute(id, 'y'))
+    })
+  })
+  it('dokumenty grupy leżą (średnio) bliżej środka swojej grupy niż środków innych grup', () => {
+    const g = zbudujGraf(skupiska)
+    const grupy = skupiska.byty.filter((b) => b.rodzaj === 'grupa').map((b) => b.id)
+    const poz = (id: string) => g.getNodeAttributes(id) as { x: number; y: number }
+    const odl = (a: string, b: string) => Math.hypot(poz(a).x - poz(b).x, poz(a).y - poz(b).y)
+    for (const grupa of grupy) {
+      const dokumenty = skupiska.relacje.filter((r) => r.od === grupa && r.rodzaj === 'zawiera').map((r) => r.do)
+      const doSwojej = dokumenty.reduce((s, d) => s + odl(d, grupa), 0) / dokumenty.length
+      for (const inna of grupy.filter((x) => x !== grupa)) {
+        const doInnej = dokumenty.reduce((s, d) => s + odl(d, inna), 0) / dokumenty.length
+        expect(doSwojej).toBeLessThan(doInnej / 2)
+      }
+    }
+  })
+  it('węzły się nie nakładają (noverlap)', () => {
+    const g = zbudujGraf(skupiska)
+    const punkty = g.mapNodes((_, a) => [a.x as number, a.y as number])
+    let minimum = Infinity
+    for (let i = 0; i < punkty.length; i++)
+      for (let j = i + 1; j < punkty.length; j++)
+        minimum = Math.min(minimum, Math.hypot(punkty[i][0] - punkty[j][0], punkty[i][1] - punkty[j][1]))
+    expect(minimum).toBeGreaterThan(0)
+  })
+  it('środki skupisk: po jednym na grupę, w pobliżu jej dokumentów', () => {
+    const g = zbudujGraf(skupiska)
+    const srodki = srodkiSkupisk(g, skupiska)
+    expect(srodki.map((s) => s.nazwa)).toEqual(['Rowery', 'Sad', 'Kariera'])
+    expect(srodki[0].czlonkowie).toHaveLength(9) // grupa i 8 dokumentów
+    const rowery = srodki[0]
+    const d = g.getNodeAttributes('d:Rowery/plik3.md') as { x: number; y: number }
+    const sad = g.getNodeAttributes('d:Sad/plik3.md') as { x: number; y: number }
+    expect(Math.hypot(d.x - rowery.x, d.y - rowery.y)).toBeLessThan(Math.hypot(sad.x - rowery.x, sad.y - rowery.y))
+  })
+  it('300 bytów i 1500 relacji układa się w mniej niż sekundę', () => {
+    const byty: GrafDane['byty'] = []
+    const relacje: GrafDane['relacje'] = []
+    for (let g = 0; g < 3; g++) byty.push({ id: `g:${g}/`, nazwa: `G${g}`, rodzaj: 'grupa', obszar: 'projekty', waga: 60 })
+    for (let p = 0; p < 120; p++) byty.push({ id: `p:${p}`, nazwa: `P${p}`, rodzaj: 'pojecie', obszar: 'projekty', waga: 5 })
+    for (let d = 0; d < 177; d++) {
+      byty.push({ id: `d:${d % 3}/${d}.md`, nazwa: `${d}.md`, rodzaj: 'dokument', obszar: 'projekty', waga: 4 })
+      relacje.push({ od: `g:${d % 3}/`, do: `d:${d % 3}/${d}.md`, rodzaj: 'zawiera', waga: 1 })
+      for (let k = 0; k < 7; k++) relacje.push({ od: `d:${d % 3}/${d}.md`, do: `p:${(d * 7 + k * 13) % 120}`, rodzaj: 'wspomina', waga: 1 })
+      relacje.push({ od: `d:${d % 3}/${d}.md`, do: `d:${(d + 3) % 3}/${(d + 3) % 177}.md`, rodzaj: 'podobny', waga: 0.7 })
+    }
+    const duze: GrafDane = { byty, relacje, statystyki: { byty: byty.length, relacje: relacje.length, pominiete_byty: 0 } }
+    const start = performance.now()
+    zbudujGraf(duze)
+    expect(performance.now() - start).toBeLessThan(1000)
+  })
+})
+
+describe('krawedzWidoczna', () => {
+  it('z oddali tylko zawiera, podobny, odwołanie', () => {
+    const k = { wszystkie: false, aktywna: false }
+    expect(krawedzWidoczna('zawiera', k)).toBe(true)
+    expect(krawedzWidoczna('podobny', k)).toBe(true)
+    expect(krawedzWidoczna('odwoluje_sie', k)).toBe(true)
+    expect(krawedzWidoczna('uzywa', k)).toBe(false)
+    expect(krawedzWidoczna('wspomina', k)).toBe(false)
+    expect(krawedzWidoczna('wspolwystepuje', k)).toBe(false)
+  })
+  it('krawędź wybranego lub najechanego bytu zawsze widoczna', () => {
+    expect(krawedzWidoczna('wspomina', { wszystkie: false, aktywna: true })).toBe(true)
+  })
+  it('przełącznik „Wszystkie powiązania” pokazuje każdy rodzaj', () => {
+    expect(krawedzWidoczna('wspolwystepuje', { wszystkie: true, aktywna: false })).toBe(true)
+  })
+})
+
+describe('liczWidoczneKrawedzie', () => {
+  it('liczy wg reguły widoczności i filtrów rodzajów', () => {
+    const g = zbudujGraf(dane)
+    const wszystkie = new Set(dane.byty.map((b) => b.id))
+    // z oddali: zawiera + podobny
+    expect(liczWidoczneKrawedzie(g, wszystkie, new Set(), false)).toBe(2)
+    // wybrany a.md: jego uzywa i wspomina też
+    expect(liczWidoczneKrawedzie(g, wszystkie, new Set(['d:projekty/a.md']), false)).toBe(4)
+    expect(liczWidoczneKrawedzie(g, wszystkie, new Set(), true)).toBe(4)
+    // ukryte grupy: znika „zawiera”
+    wszystkie.delete('g:projekty')
+    expect(liczWidoczneKrawedzie(g, wszystkie, new Set(), false)).toBe(1)
+  })
+})
+
+describe('etykiety wg przybliżenia', () => {
+  const czolowe = new Set(['p:model-prognoz'])
+  const nic = { wymuszona: false, czolowe }
+  const [grupa, dokument, , narzedzie, pojecie, czolowePojecie] = dane.byty
+  it('z oddali: tylko czołowe byty (grupy mają etykiety skupisk)', () => {
+    expect(etykietaWidoczna(czolowePojecie, 1.2, nic)).toBe(true)
+    expect(etykietaWidoczna(pojecie, 1.2, nic)).toBe(false)
+    expect(etykietaWidoczna(narzedzie, 1.2, nic)).toBe(false)
+    expect(etykietaWidoczna(dokument, 1.2, nic)).toBe(false)
+    expect(etykietaWidoczna(grupa, 1.2, nic)).toBe(false)
+  })
+  it('po przybliżeniu narzędzia, pojęcia i nazwy; przy dużym także dokumenty i grupy', () => {
+    expect(etykietaWidoczna(narzedzie, 0.5, nic)).toBe(true)
+    expect(etykietaWidoczna(pojecie, 0.5, nic)).toBe(true)
+    expect(etykietaWidoczna(dokument, 0.5, nic)).toBe(false)
+    expect(etykietaWidoczna(dokument, 0.2, nic)).toBe(true)
+    expect(etykietaWidoczna(grupa, 0.2, nic)).toBe(true)
+  })
+  it('wybrany, najechany, sąsiedzi i źródła zawsze podpisane', () => {
+    expect(etykietaWidoczna(dokument, 2, { wymuszona: true, czolowe })).toBe(true)
+  })
+  it('poziom przybliżenia zmienia się tylko na progach', () => {
+    expect(poziomPrzyblizenia(1.5)).toBe(poziomPrzyblizenia(0.7))
+    expect(poziomPrzyblizenia(0.5)).not.toBe(poziomPrzyblizenia(0.7))
+    expect(poziomPrzyblizenia(0.2)).not.toBe(poziomPrzyblizenia(0.5))
+  })
+  it('etykiety skupisk gasną przy dużym przybliżeniu', () => {
+    expect(jasnoscSkupisk(1)).toBe(1)
+    expect(jasnoscSkupisk(0.1)).toBe(0)
+    const srodek = jasnoscSkupisk(0.45)
+    expect(srodek).toBeGreaterThan(0)
+    expect(srodek).toBeLessThan(1)
+  })
+})
+
+describe('najwazniejsze', () => {
+  it('n najcięższych bytów niebędących dokumentami ani grupami', () => {
+    expect(najwazniejsze(dane, 2)).toEqual(new Set(['p:model-prognoz', 'p:prognoz-popyt']))
   })
 })

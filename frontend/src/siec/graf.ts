@@ -1,6 +1,8 @@
 // Czysta logika widoku Sieć: budowa grafu graphology, kolory, rozmiary, filtry i szukanie.
+import type { CSSProperties } from 'react'
 import Graph from 'graphology'
 import forceAtlas2 from 'graphology-layout-forceatlas2'
+import noverlap from 'graphology-layout-noverlap'
 import type { Byt, GrafDane, RodzajBytu, Zrodlo } from '../typy'
 import { kolorObszaru } from '../uklad'
 
@@ -16,7 +18,8 @@ export const RODZAJE: { rodzaj: RodzajBytu; nazwa: string; jeden: string }[] = [
 const KOLOR_NARZEDZIA = '#ffd166'
 const KOLOR_POJECIA = '#e6f7ff'
 const KOLOR_NAZWY = '#ff8fa3'
-const MAKS_ROZMIAR = 16
+const MAKS_ROZMIAR = 15
+const ROZMIAR_GRUPY = 20
 
 export function kolorBytu(b: Byt): string {
   switch (b.rodzaj) {
@@ -31,10 +34,24 @@ export function kolorBytu(b: Byt): string {
   }
 }
 
+// Grupy wyraźnie największe; dokumenty małe i prawie jednakowe (tło skupiska), narzędzia, pojęcia
+// i nazwy rosną z liczbą dokumentów, więc to one wyróżniają się w skupisku
 export function rozmiarBytu(b: Byt): number {
-  if (b.rodzaj === 'grupa') return 14
-  const r = b.rodzaj === 'dokument' ? 4 + Math.log2(1 + b.waga) : 3 + 2 * Math.log2(1 + b.waga)
-  return Math.min(MAKS_ROZMIAR, r)
+  if (b.rodzaj === 'grupa') return ROZMIAR_GRUPY
+  if (b.rodzaj === 'dokument') return Math.min(5, 3.5 + 0.3 * Math.log2(1 + b.waga))
+  return Math.min(MAKS_ROZMIAR, 4 + 2.2 * Math.log2(1 + b.waga))
+}
+
+// Znak rodzaju w legendzie: grupy i dokumenty mają kolor swojego obszaru, więc dostają znak ze wszystkimi
+// trzema kolorami obszarów; pozostałe rodzaje mają jeden stały kolor
+const OBSZARY = ['projekty', 'wiedza', 'kariera']
+
+export function znakRodzaju(rodzaj: RodzajBytu): CSSProperties {
+  if (rodzaj === 'grupa' || rodzaj === 'dokument') {
+    const [a, b, c] = OBSZARY.map(kolorObszaru)
+    return { ['--k' as string]: b, background: `conic-gradient(${a} 0 33%, ${b} 33% 66%, ${c} 66% 100%)` }
+  }
+  return { ['--k' as string]: kolorBytu({ id: '', nazwa: '', rodzaj, obszar: 'projekty', waga: 0 }) }
 }
 
 // Prosty hasz tekstu (FNV-1a) -> liczba 0..1; zastępuje Math.random, żeby układ był powtarzalny.
@@ -55,6 +72,15 @@ export function przemnozAlfe(kolor: string): string {
   const a = Number(m[4])
   const [r, g, b] = [m[1], m[2], m[3]].map((x) => Math.round(Number(x) * a))
   return `rgba(${r},${g},${b},${a})`
+}
+
+// Kolor #rrggbb zmieszany z tłem płótna (udział koloru 0..1): przygaszenie bez przezroczystości
+export function przygasKolor(kolor: string, udzial: number): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(kolor)
+  if (!m) return kolor
+  const tlo = [3, 10, 18]
+  const skladowe = [0, 2, 4].map((i, k) => Math.round(parseInt(m[1].slice(i, i + 2), 16) * udzial + tlo[k] * (1 - udzial)))
+  return '#' + skladowe.map((c) => c.toString(16).padStart(2, '0')).join('')
 }
 
 // Bezpośredni folder dokumentu (id to `d:<względna ścieżka>`); dla pliku w korzeniu pusty napis
@@ -79,15 +105,84 @@ export function etykietaDokumentu(b: Byt, dane: GrafDane): string {
   return etykieta(b, powtorzoneNazwy(dane))
 }
 
+/* ---------- układ w skupiskach ---------- */
+
+const PROMIEN_GRUP = 100 // środki grup na okręgu
+const PROMIEN_DOKUMENTOW = 22 // rozrzut startowy dokumentów wokół środka grupy
+// Siła krawędzi w układzie wg rodzaju: przynależność do grupy trzyma skupisko razem, pojęcia i narzędzia
+// ciągną mocno do swoich dokumentów (inaczej grawitacja zbiera je w kłębek na środku), a współwystępowanie
+// pojęć (łączy wszystko ze wszystkim) prawie nie ciągnie. Wartości dobrane na danych demo.
+const SILA_RELACJI: Record<string, number> = {
+  zawiera: 10,
+  odwoluje_sie: 1,
+  podobny: 1,
+  uzywa: 3,
+  wspomina: 3,
+  wspolwystepuje: 0.15,
+}
+// Rozmiar węzła w pikselach przy ratio 1 przeliczony na jednostki układu (noverlap): przy ratio 1 cały graf
+// zajmuje ok. 450 px (krótszy bok płótna minus margines Sigmy)
+const PIKSELE_PLOTNA = 450
+
+// Grupa każdego dokumentu (relacja `zawiera` grupa -> dokument)
+function grupyDokumentow(dane: GrafDane): Map<string, string> {
+  const grupy = new Set(dane.byty.filter((b) => b.rodzaj === 'grupa').map((b) => b.id))
+  const wynik = new Map<string, string>()
+  for (const r of dane.relacje) if (r.rodzaj === 'zawiera' && grupy.has(r.od) && !wynik.has(r.do)) wynik.set(r.do, r.od)
+  return wynik
+}
+
+// Start deterministyczny: grupy na okręgu, dokumenty wokół swojej grupy, reszta w średniej swoich dokumentów
+function pozycjeStartowe(dane: GrafDane): Map<string, { x: number; y: number }> {
+  const poz = new Map<string, { x: number; y: number }>()
+  const grupy = dane.byty.filter((b) => b.rodzaj === 'grupa')
+  grupy.forEach((g, i) => {
+    const kat = (i / grupy.length) * Math.PI * 2 - Math.PI / 2
+    const r = grupy.length > 1 ? PROMIEN_GRUP : 0
+    poz.set(g.id, { x: Math.cos(kat) * r, y: Math.sin(kat) * r })
+  })
+  const grupaDok = grupyDokumentow(dane)
+  for (const b of dane.byty) {
+    if (b.rodzaj !== 'dokument') continue
+    const srodek = poz.get(grupaDok.get(b.id) ?? '') ?? { x: 0, y: 0 }
+    const kat = hasz01(b.id) * Math.PI * 2
+    const r = PROMIEN_DOKUMENTOW * (0.3 + 0.7 * Math.sqrt(hasz01('r:' + b.id)))
+    poz.set(b.id, { x: srodek.x + Math.cos(kat) * r, y: srodek.y + Math.sin(kat) * r })
+  }
+  const dokumentySasiadow = new Map<string, { x: number; y: number }[]>()
+  for (const r of dane.relacje) {
+    for (const [a, b] of [[r.od, r.do], [r.do, r.od]]) {
+      const p = poz.get(b)
+      if (!p || poz.has(a) || !b.startsWith('d:')) continue
+      const lista = dokumentySasiadow.get(a) ?? []
+      lista.push(p)
+      dokumentySasiadow.set(a, lista)
+    }
+  }
+  for (const b of dane.byty) {
+    if (poz.has(b.id)) continue
+    const lista = dokumentySasiadow.get(b.id)
+    const kat = hasz01(b.id) * Math.PI * 2
+    if (lista?.length) {
+      const sx = lista.reduce((s, p) => s + p.x, 0) / lista.length
+      const sy = lista.reduce((s, p) => s + p.y, 0) / lista.length
+      const r = 4 + 8 * hasz01('r:' + b.id)
+      poz.set(b.id, { x: sx + Math.cos(kat) * r, y: sy + Math.sin(kat) * r })
+    } else {
+      const r = PROMIEN_GRUP * (1.3 + 0.3 * hasz01('r:' + b.id))
+      poz.set(b.id, { x: Math.cos(kat) * r, y: Math.sin(kat) * r })
+    }
+  }
+  return poz
+}
+
 export function zbudujGraf(dane: GrafDane): Graph {
   const powtorzone = powtorzoneNazwy(dane)
+  const start = pozycjeStartowe(dane)
   const graf = new Graph({ type: 'undirected', multi: false })
   for (const b of dane.byty) {
-    const kat = hasz01(b.id) * Math.PI * 2
-    const promien = 20 + hasz01('r:' + b.id) * 80
     graf.addNode(b.id, {
-      x: Math.cos(kat) * promien,
-      y: Math.sin(kat) * promien,
+      ...start.get(b.id),
       size: rozmiarBytu(b),
       color: kolorBytu(b),
       label: etykieta(b, powtorzone),
@@ -98,9 +193,104 @@ export function zbudujGraf(dane: GrafDane): Graph {
     graf.addEdge(r.od, r.do, { weight: r.waga, rodzaj: r.rodzaj })
   }
   if (graf.order > 1) {
-    forceAtlas2.assign(graf, { iterations: 200, settings: forceAtlas2.inferSettings(graf) })
+    // LinLog + rozkład przyciągania wg stopnia: huby (pojęcia z dziesiątkami dokumentów) nie ściągają
+    // wszystkiego do środka, a gęste skupiska odsuwają się od siebie
+    forceAtlas2.assign(graf, {
+      iterations: 300,
+      getEdgeWeight: (_, atr) => SILA_RELACJI[atr.rodzaj as string] ?? 0.5,
+      settings: { linLogMode: true, outboundAttractionDistribution: true, gravity: 0.05, scalingRatio: 2, slowDown: 2 },
+    })
+    // Grupa to węzeł o wielu krawędziach, więc FA2 (odpychanie rośnie ze stopniem) wypycha ją na skraj
+    // jej własnego skupiska; stawiamy ją z powrotem w środku jej dokumentów
+    const grupaDok = grupyDokumentow(dane)
+    const suma = new Map<string, { x: number; y: number; n: number }>()
+    for (const [dok, grupa] of grupaDok) {
+      const s = suma.get(grupa) ?? { x: 0, y: 0, n: 0 }
+      suma.set(grupa, { x: s.x + graf.getNodeAttribute(dok, 'x'), y: s.y + graf.getNodeAttribute(dok, 'y'), n: s.n + 1 })
+    }
+    // (mikroprzesunięcie z hasza: noverlap rozsuwa węzły w tym samym punkcie losowo, a układ ma być powtarzalny)
+    for (const [grupa, s] of suma) {
+      graf.mergeNodeAttributes(grupa, { x: s.x / s.n + (hasz01('x:' + grupa) - 0.5) * 0.01, y: s.y / s.n + (hasz01('y:' + grupa) - 0.5) * 0.01 })
+    }
+    // Węzły nie mogą na siebie nachodzić: rozmiar w pikselach przeliczamy na jednostki układu
+    let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity]
+    graf.forEachNode((_, a) => {
+      ;[x0, x1, y0, y1] = [Math.min(x0, a.x), Math.max(x1, a.x), Math.min(y0, a.y), Math.max(y1, a.y)]
+    })
+    const skala = Math.max(x1 - x0, y1 - y0, 1e-6) / PIKSELE_PLOTNA
+    noverlap.assign(graf, { maxIterations: 200, settings: { ratio: skala, margin: 2 * skala, speed: 3 } })
   }
   return graf
+}
+
+// Środek ciężkości skupiska (grupa i jej dokumenty) do podpisu skupiska na płótnie
+export type Skupisko = { id: string; nazwa: string; obszar: string; x: number; y: number; czlonkowie: string[] }
+
+export function srodkiSkupisk(graf: Graph, dane: GrafDane): Skupisko[] {
+  const grupaDok = grupyDokumentow(dane)
+  return dane.byty
+    .filter((b) => b.rodzaj === 'grupa' && graf.hasNode(b.id))
+    .map((g) => {
+      const czlonkowie = [g.id, ...[...grupaDok].filter(([, gr]) => gr === g.id).map(([d]) => d)].filter((id) => graf.hasNode(id))
+      const x = czlonkowie.reduce((s, id) => s + (graf.getNodeAttribute(id, 'x') as number), 0) / czlonkowie.length
+      const y = czlonkowie.reduce((s, id) => s + (graf.getNodeAttribute(id, 'y') as number), 0) / czlonkowie.length
+      return { id: g.id, nazwa: g.nazwa, obszar: g.obszar, x, y, czlonkowie }
+    })
+}
+
+/* ---------- co widać z oddali ---------- */
+
+// Bez wyboru widać tylko krawędzie strukturalne; reszta (dokument -> pojęcie itd.) to szum z oddali
+const KRAWEDZIE_Z_ODDALI = new Set(['zawiera', 'podobny', 'odwoluje_sie'])
+
+export type KontekstKrawedzi = { wszystkie: boolean; aktywna: boolean } // aktywna: dotyka wybranego/najechanego
+
+export function krawedzWidoczna(rodzaj: string, k: KontekstKrawedzi): boolean {
+  return k.wszystkie || k.aktywna || KRAWEDZIE_Z_ODDALI.has(rodzaj)
+}
+
+export function liczWidoczneKrawedzie(
+  graf: Graph,
+  widoczneId: ReadonlySet<string>,
+  aktywne: ReadonlySet<string>,
+  wszystkie: boolean,
+): number {
+  let n = 0
+  graf.forEachEdge((_, atr, a, b) => {
+    if (!widoczneId.has(a) || !widoczneId.has(b)) return
+    if (krawedzWidoczna(atr.rodzaj as string, { wszystkie, aktywna: aktywne.has(a) || aktywne.has(b) })) n++
+  })
+  return n
+}
+
+// Progi ratio kamery Sigmy (1 = cały graf, mniej = bliżej)
+export const PROG_POJEC = 0.6 // od tego przybliżenia podpisy narzędzi, pojęć i nazw
+export const PROG_DOKUMENTOW = 0.3 // od tego także dokumentów i węzłów grup
+
+export type KontekstEtykiety = { wymuszona: boolean; czolowe: ReadonlySet<string> }
+
+export function etykietaWidoczna(b: Byt, ratio: number, k: KontekstEtykiety): boolean {
+  if (k.wymuszona || k.czolowe.has(b.id)) return true
+  if (b.rodzaj === 'grupa' || b.rodzaj === 'dokument') return ratio < PROG_DOKUMENTOW
+  return ratio < PROG_POJEC
+}
+
+// Numer przedziału przybliżenia: etykiety przeliczamy (refresh Sigmy) tylko po przekroczeniu progu
+export function poziomPrzyblizenia(ratio: number): number {
+  return ratio < PROG_DOKUMENTOW ? 2 : ratio < PROG_POJEC ? 1 : 0
+}
+
+// Krycie podpisów skupisk: pełne z oddali, gaśnie między progami, przy dużym przybliżeniu zero
+export function jasnoscSkupisk(ratio: number): number {
+  const t = (ratio - PROG_DOKUMENTOW) / (PROG_POJEC - PROG_DOKUMENTOW)
+  return Math.round(Math.min(1, Math.max(0, t)) * 100) / 100
+}
+
+// Najcięższe byty poza dokumentami i grupami: podpisane już z oddali
+export function najwazniejsze(dane: GrafDane, n = 8): Set<string> {
+  const kandydaci = dane.byty.filter((b) => b.rodzaj !== 'dokument' && b.rodzaj !== 'grupa')
+  kandydaci.sort((a, b) => b.waga - a.waga || a.nazwa.localeCompare(b.nazwa, 'pl'))
+  return new Set(kandydaci.slice(0, n).map((b) => b.id))
 }
 
 export function widoczne(dane: GrafDane, rodzaje: ReadonlySet<string>): Set<string> {

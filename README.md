@@ -4,9 +4,12 @@ Osobisty asystent, który ma znać „mój świat”: projekty, notatki, dokumen
 (albo głosem w Chrome), a on odpowiada na bieżąco i pokazuje na ekranie, o czym myśli. Interfejs to HUD
 w klimacie filmowych interfejsów science fiction: świecący rdzeń, wokół niego węzły wiedzy, panele z danymi.
 
+![Demo: pytanie w Rdzeniu, źródła odpowiedzi i ich podświetlenie w Sieci](docs/demo.gif)
+
 ![Widok Rdzeń w trybie demo](docs/rdzen.png)
 
-Projekt jest w trakcie budowy. Poniżej to, co działa po etapach 1 i 2, i plan reszty.
+Wersja 0.1: to, co działa po etapach 1–3, i plan reszty. Nagranie i zrzuty pochodzą z trybu demo
+(wymyślone dokumenty, atrapa zamiast modelu).
 
 ## Co jest w etapie 1
 
@@ -34,7 +37,14 @@ Pamięć wiedzy: ARGUS indeksuje lokalne dokumenty, wyszukuje w nich i odpowiada
 (`[1]`, `[2]`). W interfejsie panel źródeł pokazuje fragmenty, z których powstała odpowiedź, a kliknięcie
 źródła otwiera cały dokument. Szczegóły i wyniki oceny jakości w sekcji „Pamięć wiedzy” niżej.
 
-Czego jeszcze nie ma: grafu wiedzy, narzędzi i agenta, lokalnego głosu i modelu.
+## Co jest w etapie 3
+
+Graf wiedzy i widok **Sieć**: ARGUS buduje z zaindeksowanych dokumentów sieć powiązań (dokumenty, narzędzia,
+pojęcia, nazwy własne) i rysuje ją w HUD. Graf powstaje lokalnie, bez żadnych wywołań sieciowych i bez modelu
+językowego, tylko z tekstu w indeksie. Po zadaniu pytania źródła odpowiedzi są podświetlone w sieci. Szczegóły
+w sekcji „Sieć” niżej.
+
+Czego jeszcze nie ma: narzędzi i agenta, lokalnego głosu i modelu.
 
 ## Pamięć wiedzy
 
@@ -128,6 +138,62 @@ Znane ograniczenia:
 
 Ocenę powtarzasz poleceniem `make ocena` (pobiera modele, kilka minut).
 
+## Sieć
+
+![Widok Sieć w trybie demo: wybrany dokument i podświetlone źródła odpowiedzi](docs/siec.png)
+
+Widok Sieć pokazuje graf wiedzy z indeksu. Węzły to **byty**, krawędzie to **relacje**.
+
+Byty (pięć rodzajów):
+
+- **grupa**: folder najwyższego poziomu (np. „Projekty”);
+- **dokument**: jeden plik z indeksu (wielkość węzła rośnie z liczbą fragmentów);
+- **narzędzie**: technologia z wbudowanego słownika (Python, SQL, dbt, Docker i podobne), znajdowana jako
+  całe słowo, więc „SQL” nie trafia w „PostgreSQL”, a „Git” w „GitHub”;
+- **pojęcie**: fraza do trzech słów, wybrana przez TF-IDF, z odmianą sprowadzoną do jednego klucza
+  (pierwsze 5 liter każdego słowa), więc „prognoza” i „prognozie” to jedno pojęcie, a nazwą jest najczęstsza forma;
+- **nazwa własna**: skrót zapisany wielkimi literami, który występuje w co najmniej dwóch dokumentach
+  (np. KPI, PSE).
+
+Relacje: `zawiera` (grupa i dokument), `odwoluje_sie` (link między dokumentami), `uzywa` (dokument i narzędzie),
+`wspomina` (dokument i pojęcie albo nazwa), `podobny` (dwa dokumenty o podobnej treści, liczone z uśrednionych embeddingów fragmentów)
+oraz `wspolwystepuje` (dwa byty często razem w tych samych dokumentach).
+
+Graf buduje się przy starcie z samego indeksu (który ma już zamaskowane dane wrażliwe), deterministycznie:
+ten sam indeks daje ten sam JSON. Do aplikacji trafia przez `GET /api/graf`
+(`{byty, relacje, statystyki}`). Świat demo daje 203 byty i 399 relacji (35 dokumentów), tyle, ile wypisuje
+log startowy. Powyżej 300 bytów graf jest przycinany do najważniejszych, a liczba pominiętych trafia
+do `statystyki.pominiete_byty`.
+
+W widoku: filtry rodzajów bytów, wyszukiwarka, panel „Wybrany byt” z sąsiadami i przyciskiem „Podgląd”
+dokumentu oraz podświetlenie dokumentów, z których powstała ostatnia odpowiedź.
+
+### Jakość wyciągania bytów
+
+Ocena na 10 dokumentach demo i 121 oczekiwanych bytach, które spisałem przed uruchomieniem ekstrakcji
+(po przebiegu poprawiłem tylko etykiety niezgodne z tekstem). Liczby pochodzą z
+[docs/ocena_grafu.md](docs/ocena_grafu.md), uśrednione po dokumentach.
+
+| Wariant | Precyzja | Pełność | F1 |
+|---|---|---|---|
+| słownik narzędzi | 0,967 | 0,256 | 0,381 |
+| słownik + frazy (pojęcia) | 0,452 | 0,323 | 0,374 |
+| **słownik + frazy + skróty (ustawienie aplikacji)** | 0,516 | 0,435 | **0,467** |
+
+Znane ograniczenia:
+
+- Pojęcia wybiera TF-IDF, więc ARGUS nie rozumie znaczenia: łapie często powtarzane frazy, a gubi
+  zwroty ważne, ale rzadkie, i dorzuca wyrazy pospolite („klientów”, „rozmowa”). Precyzja pełnego wariantu to
+  zaledwie 0,516.
+- Skróty rozpoznaję tylko zapisane wielkimi literami i tylko gdy są w co najmniej dwóch dokumentach;
+  „dbt” czy „pandas” łapie słownik, ale nieznany skrót małymi literami albo występujący raz przepada.
+- Graf ma limit 300 bytów; przy większym świecie reszta jest pomijana.
+- Ocena to jedna osoba i 10 dokumentów: liczby są orientacyjne, a nie gwarancją na innych danych. Moje listy
+  pomijają część narzędzi, które są w tekście, więc precyzja jest trochę zaniżona.
+- Odmiana zmieniająca się przed 5. literą słowa rozdziela pojęcie na dwa (np. „grupa” i „grupę”).
+
+Ocenę powtarzasz poleceniem `python -m argus.graf.ocena` (w `backend/`).
+
 ## Wymagania
 
 - [uv](https://docs.astral.sh/uv/) (Python 3.12+ ściąga sam)
@@ -180,20 +246,30 @@ cd frontend && npx playwright test   # testy e2e w Chromium (albo: make e2e)
 
 Testy backendu domyślnie pomijają testy z markerem `model` (wymagają pobranego modelu): `uv run pytest -m model`.
 
+Zestawy: 392 testy backendu (pytest), 71 testów jednostkowych frontendu (vitest) i 8 testów e2e (Playwright).
+
 Testy e2e same startują backend z atrapą i Vite na osobnych portach (8766/8767 i 5181/5182), więc nie
-przeszkadzają włączonemu `make dev`. Zrzut do README: `cd frontend && npm run zrzut`.
+przeszkadzają włączonemu `make dev`. Zrzuty i GIF do README
+(`docs/rdzen.png`, `docs/siec.png`, `docs/demo.gif`; tryb demo, GIF wymaga `ffmpeg`): `cd frontend && npm run zrzut`.
 
 ## Struktura
 
 ```
 backend/argus/
   __main__.py   polecenie `argus`, parametry
-  serwer.py     FastAPI: /api/zdrowie, /api/swiat, /api/zrodlo, WebSocket /ws
+  serwer.py     FastAPI: /api/zdrowie, /api/swiat, /api/zrodlo, /api/graf, WebSocket /ws
   rozmowa.py    maszyna stanów jednej rozmowy, wyszukiwanie źródeł przed odpowiedzią
   mozg.py       MozgClaude (claude -p, strumień) i MozgAtrapa
   swiat.py      model świata i dobór fokusu
   demo.py       generator świata demo
   osobowosc.py  instrukcja systemowa dla modelu
+  graf/         graf wiedzy (etap 3):
+    model.py       Byt, Relacja, Graf i zapis do JSON
+    slownik.py     słownik narzędzi i aliasów
+    struktura.py   grupy, dokumenty, linki, narzędzia
+    frazy.py       pojęcia (TF-IDF), nazwy-skróty, współwystępowanie
+    budowa.py      podobieństwo dokumentów, zbudowanie grafu, limit bytów
+    ocena.py       ocena wyciągania bytów, generator docs/ocena_grafu.md
   wiedza/       pamięć wiedzy:
     ustawienia.py  ustawienia.toml (foldery, wykluczenia, model)
     skaner.py      przejście po folderach z wykluczeniami
@@ -211,6 +287,7 @@ frontend/src/
   polaczenie.ts WebSocket, ponowne łączenie, reduktor zdarzeń
   glos.ts       rozpoznawanie i synteza mowy
   hud/Zrodla.tsx panel źródeł odpowiedzi i podgląd dokumentu
+  siec/         widok Sieć (Sigma): graf.ts (logika), Siec.tsx (płótno), Panele.tsx (filtry, wybrany byt)
 frontend/e2e/   testy Playwright
 ```
 
@@ -231,7 +308,7 @@ Z serwera do przeglądarki:
 | `dziennik` | `czas`, `tekst`, `rodzaj` | wpis do dziennika zdarzeń |
 | `blad` | `tekst` | błąd (mózg niedostępny, pusty albo za długi tekst) |
 
-Poza WebSocketem: `GET /api/zrodlo?sciezka=<ścieżka względna>` zwraca `{sciezka, tekst}` dokumentu
+Poza WebSocketem: `GET /api/graf` zwraca graf wiedzy (`byty`, `relacje`, `statystyki`), a `GET /api/zrodlo?sciezka=<ścieżka względna>` zwraca `{sciezka, tekst}` dokumentu
 z indeksu (404, gdy go tam nie ma; ścieżka jest tylko kluczem w indeksie, nigdy nie czyta dysku).
 
 Z przeglądarki do serwera: `zapytaj` (`tekst`, do 2000 znaków), `reset` (nowa rozmowa), `mowienie_koniec`
@@ -241,7 +318,7 @@ Z przeglądarki do serwera: `zapytaj` (`tekst`, do 2000 znaków), `reset` (nowa 
 
 1. **Fundament** (gotowe): backend z WebSocketem, widok Rdzeń, strumieniowanie, tryb demo.
 2. **Pamięć wiedzy** (gotowe): pipeline dokumentów, embeddingi, wyszukiwanie, odpowiedzi ze źródłami, raport jakości.
-3. **Sieć:** graf wiedzy i widok Sieć; po nim pierwsza publiczna wersja v0.1.
+3. **Sieć** (gotowe): lokalny graf wiedzy i widok Sieć; wersja v0.1.
 4. **Agent i Live:** narzędzia, bramka zgód, dziennik audytu, widok Live.
 5. **Głos lokalny:** rozpoznawanie, słowo budzące i głos bez chmury.
 6. **Dane:** metryki aktywności, widok Dane, eksport do Power BI.

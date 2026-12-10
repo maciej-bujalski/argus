@@ -1,8 +1,8 @@
 # Ocena wyciągania bytów
 
-Data: 2026-12-10. Wygenerowano poleceniem `python -m argus.graf.ocena`. Zbiór: 10 dokumentów demo, 121 oczekiwanych bytów (`graf_oczekiwane.jsonl`).
+Data: 2026-12-10. Wygenerowano poleceniem `uv run python -m argus.graf.ocena`. Zbiór: 10 dokumentów demo, 121 oczekiwanych bytów (`graf_oczekiwane.jsonl`).
 
-**Jak powstał zbiór.** Listy oczekiwanych bytów (narzędzia, kluczowe pojęcia, skróty i nazwy własne) spisałem z lektury dokumentów przed uruchomieniem ekstrakcji. Po pierwszym przebiegu wykonałem audyt zgodności etykiet z tekstem: etykiety poprawione po audycie zgodności z tekstem (usunięte 2 etykiety bez pokrycia w tekście); nie dodawano etykiet po zobaczeniu wyników. Dopasowanie: równość kluczy ekstraktora (małe litery, bez ogonków, pierwsze 5 liter każdego słowa). Odmiana jest ujednolicona tylko wtedy, gdy różnica leży za 5. literą ("prognoza" i "prognozie" to ten sam klucz, "grupa" i "grupę" nie). Nie ma punktów za częściowe trafienia.
+**Jak powstał zbiór.** Listy oczekiwanych bytów (narzędzia, kluczowe pojęcia, skróty i nazwy własne) spisałem z lektury dokumentów przed uruchomieniem ekstrakcji. Po pierwszym przebiegu sprawdziłem zgodność etykiet z tekstem i usunąłem 2 etykiety bez pokrycia w tekście; po zobaczeniu wyników nie dodawałem żadnych etykiet. Dopasowanie: równość kluczy ekstraktora (małe litery, bez ogonków, pierwsze 5 liter każdego słowa). Odmiana jest ujednolicona tylko wtedy, gdy różnica leży za 5. literą ("prognoza" i "prognozie" to ten sam klucz, "grupa" i "grupę" nie). Nie ma punktów za częściowe trafienia.
 
 ## Warianty
 
@@ -55,13 +55,13 @@ Precyzja = trafione / znalezione, pełność = trafione / oczekiwane, F1 = śred
 
 - Trafione: Prophet, ARIMA, LightGBM, MAPE, prognoza popytu
 - Chybione (oczekiwane, nieznalezione): walidacja kroczącego okna, sezonowość, Black Friday, promocje
-- Nadmiarowe (znalezione, nieoczekiwane): świąt, wyniki prognozy popytu, herbaciarnia, wyniki prognozy
+- Nadmiarowe (znalezione, nieoczekiwane): świąt, herbaciarnia, wyniki prognozy, popytu
 
 ### Notatki/kurs-dbt.md
 
 - Trafione: dbt, DuckDB
 - Chybione (oczekiwane, nieznalezione): ELT, staging, marts, incremental, snapshoty, materializacje, graf zależności, testy
-- Nadmiarowe (znalezione, nieoczekiwane): kurs dbt, warstwy, faktów, kwota, select
+- Nadmiarowe (znalezione, nieoczekiwane): warstwy, faktów, kwota, select, wymiarów
 
 ### Notatki/kurs-sql.md
 
@@ -73,7 +73,7 @@ Precyzja = trafione / znalezione, pełność = trafione / oczekiwane, F1 = śred
 
 - Trafione: scikit-learn, MAPE, MAE
 - Chybione (oczekiwane, nieznalezione): wyciek danych, TimeSeriesSplit, walidacja krocząca, niezrównoważone klasy, recall, precyzja, model naiwny, punkt odniesienia (+1)
-- Nadmiarowe (znalezione, nieoczekiwane): walidacja modeli, walidacja, podział, naiwny, testu
+- Nadmiarowe (znalezione, nieoczekiwane): walidacja, podział, naiwny, testu, cech
 
 ### Notatki/kurs-docker-i-ci.md
 
@@ -93,11 +93,10 @@ Precyzja = trafione / znalezione, pełność = trafione / oczekiwane, F1 = śred
 - Chybione (oczekiwane, nieznalezione): SQL Server, churn, test A/B, grupa kontrolna, kampania retencyjna, niezrównoważone klasy, Brzask Logistyka, analiza odejść klientów
 - Nadmiarowe (znalezione, nieoczekiwane): klientów, rozmowa, duża, rola
 
-
 ## Ograniczenia
 
 - Jeden oznaczający i 10 dokumentów: liczby są orientacyjne, bez miary zgodności między oceniającymi.
-- Etykiety o tym samym kluczu w jednym dokumencie liczą się jako jeden byt (1; stąd liczba oczekiwanych bytów jest o tyle mniejsza niż liczba etykiet): Dockerfile = Docker (Notatki/kurs-docker-i-ci.md).
 - Ścisłe dopasowanie kluczy: ekstraktor i ocena używają tych samych kluczy (5 liter słowa), więc mierzymy graf takim, jaki jest budowany, ale odmiana zmieniająca się przed 5. literą rozdziela byt na dwa klucze.
+- Etykiety o tym samym kluczu w jednym dokumencie liczą się jako jeden byt (1; stąd liczba oczekiwanych bytów jest o tyle mniejsza niż liczba etykiet): Dockerfile = Docker (Notatki/kurs-docker-i-ci.md).
 - Etykiety nie do trafienia z powodu odmiany w tekście: 3 z 122 (0,025): cechy opóźnione (Projekty/Rowery miejskie/README.md); grupa kontrolna (Kariera/rozmowa-lumenet.md); niezrównoważone klasy (Kariera/rozmowa-lumenet.md).
 - Moje listy pomijają część narzędzi, które występują w tekście (na przykład Python i Git w `Notatki/kurs-docker-i-ci.md`, SMS w `Kariera/CV.md`). Ekstraktor je znajduje, a ocena liczy to jako nadmiar, więc obniżone są precyzje, głównie wariantów ze słownikiem. Etykiet nie uzupełniałem po zobaczeniu wyników, żeby nie dopasowywać zbioru do wyniku.

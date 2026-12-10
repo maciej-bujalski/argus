@@ -1,7 +1,7 @@
 import pytest
 
 from argus.demo import ustawienia_demo
-from argus.graf.frazy import nazwy, pojecia, wspolwystepowanie
+from argus.graf.frazy import ANGIELSKIE_STOP, nazwy, pojecia, wspolwystepowanie
 from argus.graf.model import Relacja
 from argus.wiedza.embeddingi import EmbedderHash
 from argus.wiedza.indeks import Dokument, Indeks
@@ -135,3 +135,30 @@ def test_folder_najwyzszego_poziomu_nie_jest_pojeciem():
 def test_bi_nie_jest_nazwa():
     dokumenty = [_dok("a.md", "Raport BI i PSE."), _dok("b.md", "Raport BI oraz PSE.")]
     assert [slug for _, lista in nazwy(dokumenty).items() for slug, _ in lista] == ["pse", "pse"]
+
+
+def test_znaczniki_maskowania_nie_sa_bytami():
+    # [EMAIL] z filtra nie może zostać nazwą "EMAIL" ani pojęciem "email" (małymi literami też)
+    dokumenty = [_dok("a.md", "Kontakt: [EMAIL], telefon [TELEFON], konto [IBAN]."),
+                 _dok("b.md", "Adres [EMAIL] oraz [PESEL] i [KARTA], [SEKRET], [KLUCZ].")] + _tlo("t")
+    assert nazwy(dokumenty)["a.md"] == [] and nazwy(dokumenty)["b.md"] == []
+    wynik = pojecia(dokumenty)
+    assert not any(k.startswith(("email", "telef", "iban", "pesel", "karta", "sekre", "klucz"))
+                   for lista in wynik.values() for k, _, _ in lista)
+
+
+def test_angielskie_slowa_funkcyjne_nie_zaczynaja_pojec():
+    dokumenty = [_dok("a.md", "Data from the sensors. Commit this change. Plan contains budget."),
+                 _dok("b.md", "Data from the stations. Commit this fix. Plan contains budget.")] + _tlo("t")
+    nazwy_pojec = {n for lista in pojecia(dokumenty).values() for _, n, _ in lista}
+    assert not any(n.split()[0] in ANGIELSKIE_STOP or n.split()[-1] in ANGIELSKIE_STOP for n in nazwy_pojec)
+    assert "data" in " ".join(nazwy_pojec)  # sama "data" zostaje
+
+
+def test_pojecie_z_nazwy_pliku_nie_dubluje_dokumentu():
+    dokumenty = [_dok("Projekty/wyniki-modeli.md", "Wyniki modeli: wyniki modeli porównano."),
+                 _dok("Projekty/inne.md", "Wyniki modeli były dobre. Inne wyniki modeli.")] + _tlo("t")
+    klucze = [k for k, _, _ in pojecia(dokumenty)["Projekty/wyniki-modeli.md"]]
+    assert "wynik-model" not in klucze
+    klucze_inne = [k for k, _, _ in pojecia(dokumenty)["Projekty/inne.md"]]
+    assert "wynik-model" in klucze_inne  # u dokumentu o innej nazwie pojęcie zostaje

@@ -7,11 +7,11 @@ from dataclasses import dataclass
 from argus.swiat import Obszar, Swiat, Wezel
 from argus.wiedza.indeks import Indeks
 from argus.wiedza.szukaj import STOP
+from argus.wiedza.tekst import OGONKI, slug
 
 MAKS_WEZLOW = 6
 KOLEJNOSC_OBSZAROW: tuple[Obszar, ...] = ("projekty", "wiedza", "kariera")
 
-_OGONKI = str.maketrans("ąćęłńóśźż", "acelnoszz")
 INTERNET = Wezel("internet", "Internet", "wiedza spoza Twojego świata", "internet",
                  ("internet", "wiadomosci", "szukaj"))
 
@@ -32,12 +32,8 @@ def _odmiana_fragmentow(n: int) -> str:
     return liczebnik(n, "fragment", "fragmenty", "fragmentów")
 
 
-def _slug(nazwa: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", nazwa.lower().translate(_OGONKI)).strip("-") or "wezel"
-
-
 def _rdzenie(nazwa: str) -> tuple[str, ...]:
-    slowa = re.findall(r"[a-z0-9]+", nazwa.lower().translate(_OGONKI))
+    slowa = re.findall(r"[a-z0-9]+", nazwa.lower().translate(OGONKI))
     # Krótkie rdzenie ("na", "cv") pasowałyby przez prefiks do połowy pytań; słowa pomocnicze też
     return tuple(dict.fromkeys(s[:5] for s in slowa if len(s) >= 3 and s not in STOP))
 
@@ -93,7 +89,7 @@ def _wezly(grupy: list[_Grupa]) -> tuple[Wezel, ...]:
     uzyte = {"internet"}
     wynik = []
     for g in _wybierz(grupy):
-        baza = _slug(g.nazwa)
+        baza = slug(g.nazwa)
         id_, i = baza, 2
         while id_ in uzyte:
             id_, i = f"{baza}-{i}", i + 1

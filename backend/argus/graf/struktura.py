@@ -6,7 +6,8 @@ from collections import Counter
 from argus.graf.model import Byt, Relacja
 from argus.graf.slownik import NARZEDZIA
 from argus.wiedza.indeks import Dokument
-from argus.wiedza.swiat_indeksu import KOLEJNOSC_OBSZAROW, _slug
+from argus.wiedza.swiat_indeksu import KOLEJNOSC_OBSZAROW
+from argus.wiedza.tekst import slug
 
 
 def _wzorzec_narzedzi() -> tuple[re.Pattern[str], dict[str, str]]:
@@ -97,7 +98,7 @@ def byty_struktury(dokumenty: list[Dokument],
             uzycia.setdefault(nazwa, []).append((d, n))
     uzyte_id: set[str] = set()
     for nazwa in sorted(uzycia):
-        id_ = f"n:{_slug(nazwa)}"
+        id_ = f"n:{slug(nazwa)}"
         if id_ in uzyte_id:
             continue
         uzyte_id.add(id_)

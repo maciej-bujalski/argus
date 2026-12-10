@@ -8,13 +8,13 @@ from datetime import date
 from pathlib import Path
 
 from argus.demo import ustawienia_demo
-from argus.graf.frazy import _SLOWO, _klucz_slowa, nazwy, pojecia
+from argus.graf.frazy import nazwy, pojecia
 from argus.graf.struktura import znajdz_narzedzia
 from argus.wiedza.embeddingi import EmbedderHash
 from argus.wiedza.indeks import Dokument, Indeks
 from argus.wiedza.skaner import skanuj
-from argus.wiedza.swiat_indeksu import _OGONKI
 from argus.wiedza.szukaj import PREFIKS
+from argus.wiedza.tekst import OGONKI, SLOWO, klucz_slowa
 
 ZBIOR = Path(__file__).parent.parent / "dane_demo" / "graf_oczekiwane.jsonl"
 RAPORT = Path(__file__).parent.parent.parent.parent / "docs" / "ocena_grafu.md"
@@ -74,11 +74,11 @@ def metryki(przewidziane: set[str], oczekiwane: set[str]) -> Metryki:
 
 def klucz_bytu(nazwa: str) -> str:
     """Klucz porównania: małe litery, bez ogonków, rdzenie słów (jak klucze pojęć w grafie)."""
-    return "-".join(_klucz_slowa(s) for s in _SLOWO.findall(nazwa.lower()))
+    return "-".join(klucz_slowa(s) for s in SLOWO.findall(nazwa.lower()))
 
 
 def _slowa(tekst: str) -> list[str]:
-    return [s.translate(_OGONKI) for s in _SLOWO.findall(tekst.lower())]
+    return [s.translate(OGONKI) for s in SLOWO.findall(tekst.lower())]
 
 
 def _wystepuje(slowa: list[str], szukane: list[str], dlugosc_rdzenia: int) -> bool:
@@ -188,13 +188,13 @@ def zloz_raport(wyniki: list[WynikWariantu], audyt: list[tuple[str, str, str]] |
     oczekiwane = sum(len(d.trafione) + len(d.chybione) for d in pelny.dokumenty)
     wiersze = [
         "# Ocena wyciągania bytów", "",
-        f"Data: {dzien.isoformat()}. Wygenerowano poleceniem `python -m argus.graf.ocena`. "
+        f"Data: {dzien.isoformat()}. Wygenerowano poleceniem `uv run python -m argus.graf.ocena`. "
         f"Zbiór: {len(pelny.dokumenty)} dokumentów demo, {oczekiwane} oczekiwanych bytów "
         "(`graf_oczekiwane.jsonl`).", "",
         "**Jak powstał zbiór.** Listy oczekiwanych bytów (narzędzia, kluczowe pojęcia, skróty i nazwy własne) "
-        "spisałem z lektury dokumentów przed uruchomieniem ekstrakcji. Po pierwszym przebiegu wykonałem audyt "
-        f"zgodności etykiet z tekstem: etykiety poprawione po audycie zgodności z tekstem (usunięte "
-        f"{USUNIETE_W_AUDYCIE} etykiety bez pokrycia w tekście); nie dodawano etykiet po zobaczeniu wyników. "
+        "spisałem z lektury dokumentów przed uruchomieniem ekstrakcji. Po pierwszym przebiegu sprawdziłem "
+        f"zgodność etykiet z tekstem i usunąłem {USUNIETE_W_AUDYCIE} etykiety bez pokrycia w tekście; "
+        "po zobaczeniu wyników nie dodawałem żadnych etykiet. "
         "Dopasowanie: równość kluczy ekstraktora (małe litery, bez ogonków, pierwsze 5 liter każdego słowa). "
         "Odmiana jest ujednolicona tylko wtedy, gdy różnica leży za 5. literą (\"prognoza\" i "
         "\"prognozie\" to ten sam klucz, \"grupa\" i \"grupę\" nie). Nie ma punktów za częściowe "
@@ -223,7 +223,7 @@ def zloz_raport(wyniki: list[WynikWariantu], audyt: list[tuple[str, str, str]] |
 
 def _ograniczenia(pelny: WynikWariantu, audyt: list[tuple[str, str, str]]) -> list[str]:
     nie_do_trafienia = [(p, n) for p, n, c in audyt if c == "odmiana"]
-    wiersze = ["", "## Ograniczenia", "",
+    wiersze = ["## Ograniczenia", "",
                f"- Jeden oznaczający i {len(pelny.dokumenty)} dokumentów: liczby są orientacyjne, bez miary "
                "zgodności między oceniającymi.",
                "- Ścisłe dopasowanie kluczy: ekstraktor i ocena używają tych samych kluczy (5 liter słowa), "

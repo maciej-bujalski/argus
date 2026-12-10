@@ -14,6 +14,8 @@ _PEM = re.compile(
 # Wersja reguł maskowania: zmiana wymusza ponowne zindeksowanie (patrz Indeks), żeby stare
 # indeksy nie zachowały tekstu, który nowsza wersja filtra by zamaskowała.
 WERSJA_FILTRA = 2
+# Znaczniki, którymi filtr zastępuje wartości wrażliwe; graf wiedzy wycina je z tekstu przed szukaniem bytów
+ZNACZNIKI_MASKI = re.compile(r"\[(?:EMAIL|IBAN|KARTA|PESEL|TELEFON|SEKRET|KLUCZ)\]")
 
 # Nazwa klucza KOŃCZY się słowem-kluczem (opcjonalnie z "_key"): password_field, token_count,
 # tokenizer czy secret_santa to zwykłe zmienne. max_tokens też nie (liczba mnoga).

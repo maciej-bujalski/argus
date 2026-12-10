@@ -8,8 +8,9 @@ from functools import lru_cache
 from argus.graf.model import Relacja
 from argus.graf.slownik import NARZEDZIA
 from argus.wiedza.indeks import Dokument
-from argus.wiedza.swiat_indeksu import _OGONKI, _slug
-from argus.wiedza.szukaj import PREFIKS, STOP
+from argus.wiedza.filtr import ZNACZNIKI_MASKI
+from argus.wiedza.szukaj import STOP
+from argus.wiedza.tekst import OGONKI, SLOWO, klucz_slowa, slug
 
 FRAZY_NA_DOKUMENT = 5
 MIN_DF = 2
@@ -36,28 +37,26 @@ styczeń stycznia luty lutego marzec marca kwiecień kwietnia maj maja czerwiec 
 lipcu sierpień sierpnia wrzesień września październik października listopad listopada grudzień grudnia
 """.split()
 
-_SLOWO = re.compile(r"[a-ząćęłńóśźż0-9]+")
 _NAZWA = re.compile(r"\b[A-ZĄĆĘŁŃÓŚŹŻ][A-ZĄĆĘŁŃÓŚŹŻ0-9]{1,7}\b")
 # Granice zdań i nagłówków: n-gram nie przechodzi przez kropkę, przecinek, nawias ani koniec linii
+# Angielskie słowa funkcyjne z dokumentów technicznych ("data from the", "commit this"); liczą się jak STOP
+ANGIELSKIE_STOP = frozenset("""
+the an of to and or for with from this that is are be in on at by it as contains commit
+""".split())
 _GRANICA = re.compile(r"[.,;:!?()\[\]{}\"“”„|#*>`\n\r]+")
 
 
 @lru_cache(maxsize=None)
 def _stop(slowo: str) -> bool:
-    return slowo in STOP or slowo.translate(_OGONKI) in STOP
+    return slowo in STOP or slowo in ANGIELSKIE_STOP or slowo.translate(OGONKI) in STOP
 
 
-@lru_cache(maxsize=None)
-def _klucz_slowa(slowo: str) -> str:
-    return slowo.translate(_OGONKI)[:PREFIKS]
-
-
-STOP_POJECIA = frozenset(_klucz_slowa(s) for s in STOP_POJECIA_SLOWA)
+STOP_POJECIA = frozenset(klucz_slowa(s) for s in STOP_POJECIA_SLOWA)
 
 
 def _klucze_narzedzi() -> frozenset[str]:
     """Klucze nazw i aliasów narzędzi w tej samej postaci co klucze pojęć."""
-    return frozenset("-".join(_klucz_slowa(s) for s in _SLOWO.findall(n.lower()))
+    return frozenset("-".join(klucz_slowa(s) for s in SLOWO.findall(n.lower()))
                      for kanon, aliasy in NARZEDZIA.items() for n in (kanon, *aliasy))
 
 
@@ -72,7 +71,7 @@ def _ciagi_slow(tekst: str):
     """Ciągi kolejnych słów (długość >= 3, nie liczby) bez granic zdań; krótkie słowa i liczby też je rozcinają."""
     for odcinek in _GRANICA.split(tekst.lower()):
         ciag: list[str] = []
-        for slowo in _SLOWO.findall(odcinek):
+        for slowo in SLOWO.findall(odcinek):
             if len(slowo) >= 3 and not slowo.isdigit():
                 ciag.append(slowo)
             else:
@@ -86,12 +85,12 @@ def _ciagi_slow(tekst: str):
 def _ngramy_dokumentu(tekst: str) -> Counter[tuple[str, ...]]:
     """Licznik ngramów jako krotki słów (formy powierzchniowe, małe litery)."""
     licznik: Counter[tuple[str, ...]] = Counter()
-    for ciag in _ciagi_slow(tekst):
+    for ciag in _ciagi_slow(ZNACZNIKI_MASKI.sub(" ", tekst)):
         for dlugosc in range(1, MAKS_NGRAM + 1):
             for i in range(len(ciag) - dlugosc + 1):
                 ngram = tuple(ciag[i:i + dlugosc])
                 if _stop(ngram[0]) or _stop(ngram[-1]) or \
-                        _klucz_slowa(ngram[0]) in STOP_POJECIA or _klucz_slowa(ngram[-1]) in STOP_POJECIA:
+                        klucz_slowa(ngram[0]) in STOP_POJECIA or klucz_slowa(ngram[-1]) in STOP_POJECIA:
                     continue
                 licznik[ngram] += 1
     return licznik
@@ -105,6 +104,15 @@ def _tekst_sciezki(wzgledna: str) -> str:
     if len(czesci) > 1:
         czesci = czesci[1:]
     return ".\n".join(c.replace("-", " ").replace("_", " ") for c in czesci if c.lower() != "readme")
+
+
+def _klucz_nazwy_pliku(wzgledna: str) -> tuple[str, ...]:
+    """Klucz n-gramu z całej nazwy pliku (bez rozszerzenia); README nie ma własnej nazwy."""
+    nazwa = wzgledna.rsplit(".", 1)[0].rsplit("/", 1)[-1]
+    if nazwa.lower() == "readme":
+        return ()
+    slowa = SLOWO.findall(nazwa.lower().replace("-", " ").replace("_", " "))
+    return tuple(klucz_slowa(s) for s in slowa)
 
 
 def _podfraza(krotsza: tuple[str, ...], dluzsza: tuple[str, ...]) -> bool:
@@ -131,7 +139,7 @@ def pojecia(dokumenty: list[Dokument],
         for ngram, ile in _ngramy_dokumentu(_tekst_sciezki(d.wzgledna)).items():
             ngramy[ngram] += WAGA_SCIEZKI * ile
         for ngram, ile in ngramy.items():
-            klucz = tuple(_klucz_slowa(s) for s in ngram)
+            klucz = tuple(klucz_slowa(s) for s in ngram)
             licznik[klucz] += ile
             formy.setdefault(klucz, Counter())[" ".join(ngram)] += ile
         tf_dok[d.wzgledna] = licznik
@@ -142,7 +150,8 @@ def pojecia(dokumenty: list[Dokument],
     nazwa_klucza = {k: min(f.items(), key=lambda p: (-p[1], p[0]))[0] for k, f in formy.items()}
 
     for d in dokumenty:
-        kandydaci = [k for k in tf_dok[d.wzgledna] if min_df <= df[k] <= maks_df
+        wlasna = _klucz_nazwy_pliku(d.wzgledna)  # nazwa pliku jest już bytem-dokumentem
+        kandydaci = [k for k in tf_dok[d.wzgledna] if min_df <= df[k] <= maks_df and k != wlasna
                      and "-".join(k) not in _KLUCZE_NARZEDZI]  # narzędzie ma własny byt
         # Podfraza o tym samym df co zawierający ją dłuższy n-gram jest tym samym pojęciem
         kandydaci = [k for k in kandydaci if not any(
@@ -162,11 +171,11 @@ def nazwy(dokumenty: list[Dokument]) -> dict[str, list[tuple[str, str]]]:
     """wzgledna -> [(slug, nazwa)] dla skrótów wielkimi literami (PSE, KPI) z >= 2 dokumentów."""
     narzedzia = _nazwy_narzedzi()
     w_dokumencie = {
-        d.wzgledna: {t for t in _NAZWA.findall(d.tekst)
+        d.wzgledna: {t for t in _NAZWA.findall(ZNACZNIKI_MASKI.sub(" ", d.tekst))
                      if t not in STOP_NAZWY and t.lower() not in narzedzia} if _tekstowy(d) else set()
         for d in dokumenty}
     df = Counter(t for tokeny in w_dokumencie.values() for t in tokeny)
-    return {wzgledna: sorted((_slug(t), t) for t in tokeny if df[t] >= 2)
+    return {wzgledna: sorted((slug(t), t) for t in tokeny if df[t] >= 2)
             for wzgledna, tokeny in w_dokumencie.items()}
 
 

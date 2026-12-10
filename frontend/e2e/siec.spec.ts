@@ -95,3 +95,15 @@ test('pusty graf: komunikat zamiast płótna', async ({ page }) => {
   await expect(page.locator('.siec')).toHaveAttribute('data-widoczne', '0')
   expect(bledy).toEqual([])
 })
+
+test('błąd pobrania grafu: komunikat i „Spróbuj ponownie” po naprawie', async ({ page }) => {
+  await page.route('**/api/graf', (r) => r.fulfill({ status: 500, body: 'błąd' }))
+  await otworzSiec(page)
+  await expect(page.getByText('Nie udało się wczytać sieci wiedzy')).toBeVisible()
+  await expect(page.getByText('Wczytuję sieć wiedzy…')).toHaveCount(0)
+
+  await page.unroute('**/api/graf')
+  await page.getByRole('button', { name: 'Spróbuj ponownie' }).click()
+  await expect(page.locator('.siec canvas').first()).toBeVisible()
+  await expect(page.getByText('Nie udało się wczytać sieci wiedzy')).toHaveCount(0)
+})

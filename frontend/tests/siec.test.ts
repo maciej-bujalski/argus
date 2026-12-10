@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  etykietaDokumentu,
+  folderDokumentu,
   idDokumentowZrodel,
   kolorBytu,
   przemnozAlfe,
@@ -103,10 +105,21 @@ describe('szukajBytow', () => {
 })
 
 describe('sasiedzi', () => {
-  it('sortuje wg wagi relacji, z rodzajem', () => {
+  it('sortuje wg rodzaju relacji (priorytet), potem wagi, potem nazwy', () => {
     const s = sasiedzi(dane, 'd:projekty/a.md')
-    expect(s.map((x) => x.byt.id)).toEqual(['p:prognoz-popyt', 'n:sql', 'g:projekty', 'd:kariera/b.md'])
-    expect(s[0].rodzaj).toBe('wspomina')
+    expect(s.map((x) => x.byt.id)).toEqual(['d:kariera/b.md', 'g:projekty', 'n:sql', 'p:prognoz-popyt'])
+    expect(s[3].rodzaj).toBe('wspomina')
+  })
+  it('w obrębie rodzaju: waga malejąco, remis wg nazwy', () => {
+    const wiecej: GrafDane = {
+      ...dane,
+      relacje: [
+        { od: 'd:projekty/a.md', do: 'p:prognoz-popyt', rodzaj: 'wspomina', waga: 2 },
+        { od: 'd:projekty/a.md', do: 'p:model-prognoz', rodzaj: 'wspomina', waga: 5 },
+        { od: 'd:projekty/a.md', do: 'a:lodz', rodzaj: 'wspomina', waga: 2 },
+      ],
+    }
+    expect(sasiedzi(wiecej, 'd:projekty/a.md').map((x) => x.byt.id)).toEqual(['p:model-prognoz', 'a:lodz', 'p:prognoz-popyt'])
   })
 })
 
@@ -124,5 +137,30 @@ describe('przemnozAlfe', () => {
   })
   it('inne zapisy bez zmian', () => {
     expect(przemnozAlfe('#ff2944')).toBe('#ff2944')
+  })
+})
+
+describe('nazwy dokumentów o tej samej nazwie pliku', () => {
+  const powtorzone: GrafDane = {
+    byty: [
+      { id: 'd:Projekty/Rowery/README.md', nazwa: 'README.md', rodzaj: 'dokument', obszar: 'projekty', waga: 3 },
+      { id: 'd:Projekty/Sad/README.md', nazwa: 'README.md', rodzaj: 'dokument', obszar: 'projekty', waga: 3 },
+      { id: 'd:Notatki/kurs.md', nazwa: 'kurs.md', rodzaj: 'dokument', obszar: 'wiedza', waga: 3 },
+    ],
+    relacje: [],
+    statystyki: { byty: 3, relacje: 0, pominiete_byty: 0 },
+  }
+  it('folderDokumentu zwraca bezpośredni folder', () => {
+    expect(folderDokumentu(powtorzone.byty[0])).toBe('Rowery')
+    expect(folderDokumentu(powtorzone.byty[2])).toBe('Notatki')
+  })
+  it('etykieta z folderem tylko przy niejednoznacznej nazwie', () => {
+    expect(etykietaDokumentu(powtorzone.byty[0], powtorzone)).toBe('Rowery/README.md')
+    expect(etykietaDokumentu(powtorzone.byty[2], powtorzone)).toBe('kurs.md')
+  })
+  it('zbudujGraf ustawia takie etykiety na płótnie', () => {
+    const g = zbudujGraf(powtorzone)
+    expect(g.getNodeAttribute('d:Projekty/Sad/README.md', 'label')).toBe('Sad/README.md')
+    expect(g.getNodeAttribute('d:Notatki/kurs.md', 'label')).toBe('kurs.md')
   })
 })

@@ -1,9 +1,10 @@
 // Panele boczne widoku Sieć: „Filtry sieci” (lewa kolumna) i „Wybrany byt” (prawa kolumna).
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import { Panel } from '../hud/elementy'
 import { liczba } from '../format'
 import type { Byt, GrafDane, RodzajBytu, Relacja } from '../typy'
-import { RODZAJE, kolorBytu, sasiedzi, szukajBytow } from './graf'
+import { kolorObszaru } from '../uklad'
+import { RODZAJE, etykietaDokumentu, folderDokumentu, kolorBytu, sasiedzi, szukajBytow } from './graf'
 
 const JEDEN = Object.fromEntries(RODZAJE.map((r) => [r.rodzaj, r.jeden])) as Record<RodzajBytu, string>
 
@@ -16,10 +17,16 @@ const RELACJE: Record<Relacja['rodzaj'], string> = {
   wspolwystepuje: 'współwyst.',
 }
 
-// Kolor rodzaju w legendzie: grupy i dokumenty mają kolor obszaru, pokazujemy kolor pierwszego bytu
-function kolorRodzaju(dane: GrafDane | null, rodzaj: RodzajBytu): string {
-  const byt = dane?.byty.find((b) => b.rodzaj === rodzaj)
-  return byt ? kolorBytu(byt) : kolorBytu({ id: '', nazwa: '', rodzaj, obszar: 'projekty', waga: 0 })
+// Znak rodzaju w legendzie: grupy i dokumenty mają kolor swojego obszaru, więc dostają znak ze wszystkimi
+// trzema kolorami obszarów; pozostałe rodzaje mają jeden stały kolor
+const OBSZARY = ['projekty', 'wiedza', 'kariera']
+
+function znakRodzaju(rodzaj: RodzajBytu): CSSProperties {
+  if (rodzaj === 'grupa' || rodzaj === 'dokument') {
+    const [a, b, c] = OBSZARY.map(kolorObszaru)
+    return { ['--k' as string]: b, background: `conic-gradient(${a} 0 33%, ${b} 33% 66%, ${c} 66% 100%)` }
+  }
+  return { ['--k' as string]: kolorBytu({ id: '', nazwa: '', rodzaj, obszar: 'projekty', waga: 0 }) }
 }
 
 /* ---------- Filtry sieci ---------- */
@@ -48,7 +55,7 @@ export function FiltrySieci({ dane, rodzaje, onPrzelacz, wybrany, onWybierz }: P
           <li key={rodzaj} data-rodzaj={rodzaj}>
             <label>
               <input type="checkbox" checked={rodzaje.has(rodzaj)} onChange={() => onPrzelacz(rodzaj)} />
-              <i className="znak" style={{ ['--k' as string]: kolorRodzaju(dane, rodzaj) }} />
+              <i className="znak" style={znakRodzaju(rodzaj)} />
               <span>{nazwa}</span>
               <em className="ile">{liczba(liczby.get(rodzaj) ?? 0)}</em>
             </label>
@@ -73,7 +80,7 @@ export function FiltrySieci({ dane, rodzaje, onPrzelacz, wybrany, onWybierz }: P
                 <button type="button" className={b.id === wybrany ? 'akt' : undefined} onClick={() => onWybierz(b.id)} title={b.id.slice(2)}>
                   <i style={{ ['--k' as string]: kolorBytu(b) }} />
                   <b>{b.nazwa}</b>
-                  <small>{JEDEN[b.rodzaj]}</small>
+                  <small>{b.rodzaj === 'dokument' ? folderDokumentu(b) || JEDEN[b.rodzaj] : JEDEN[b.rodzaj]}</small>
                 </button>
               </li>
             ))}
@@ -132,7 +139,7 @@ export function WybranyByt({ dane, wybrany, onWybierz, onPodglad }: PropsWybrane
             <li key={`${s.id}:${rodzaj}`}>
               <button type="button" onClick={() => onWybierz(s.id)} title={s.id.slice(2)}>
                 <i style={{ ['--k' as string]: kolorBytu(s) }} />
-                <b>{s.nazwa}</b>
+                <b>{dane ? etykietaDokumentu(s, dane) : s.nazwa}</b>
                 <small>{RELACJE[rodzaj as Relacja['rodzaj']] ?? rodzaj}</small>
               </button>
             </li>

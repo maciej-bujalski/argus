@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
@@ -88,15 +88,18 @@ test('GIF demo do README', async ({ browser }) => {
   await kontekst.close()
 
   const plik = await wideo!.path()
-  writeFileSync(join(katalog, 'przyciecie.txt'), String(przyciecie))
-  const paleta = join(katalog, 'paleta.png')
-  const wejscie = ['-ss', String(przyciecie + 0.7), '-i', plik]
-  // Przyspieszenie 1,5x (programowy WebGL jest wolny), 12 klatek/s, szerokość 960, mała paleta: GIF ma mieścić się w 8 MB
-  const filtr = 'setpts=PTS/1.5,fps=12,scale=960:-1:flags=lanczos'
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...wejscie, '-vf', `${filtr},palettegen=max_colors=24:stats_mode=diff`, paleta])
-  execFileSync('ffmpeg', [
-    '-y', '-loglevel', 'error', ...wejscie, '-i', paleta,
-    '-lavfi', `${filtr}[x];[x][1:v]paletteuse=dither=none:diff_mode=rectangle`,
-    '../docs/demo.gif',
-  ])
+  try {
+    const paleta = join(katalog, 'paleta.png')
+    const wejscie = ['-ss', String(przyciecie + 0.7), '-i', plik]
+    // Przyspieszenie 1,5x (programowy WebGL jest wolny), 12 klatek/s, szerokość 960, mała paleta: GIF ma mieścić się w 8 MB
+    const filtr = 'setpts=PTS/1.5,fps=12,scale=960:-1:flags=lanczos'
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...wejscie, '-vf', `${filtr},palettegen=max_colors=24:stats_mode=diff`, paleta])
+    execFileSync('ffmpeg', [
+      '-y', '-loglevel', 'error', ...wejscie, '-i', paleta,
+      '-lavfi', `${filtr}[x];[x][1:v]paletteuse=dither=none:diff_mode=rectangle`,
+      '../docs/demo.gif',
+    ])
+  } finally {
+    rmSync(katalog, { recursive: true, force: true })
+  }
 })

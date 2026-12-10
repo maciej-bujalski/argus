@@ -57,7 +57,30 @@ export function przemnozAlfe(kolor: string): string {
   return `rgba(${r},${g},${b},${a})`
 }
 
+// Bezpośredni folder dokumentu (id to `d:<względna ścieżka>`); dla pliku w korzeniu pusty napis
+export function folderDokumentu(b: Byt): string {
+  const czesci = b.id.slice(2).split('/')
+  return czesci.length > 1 ? czesci[czesci.length - 2] : ''
+}
+
+function powtorzoneNazwy(dane: GrafDane): Set<string> {
+  const ile = new Map<string, number>()
+  for (const b of dane.byty) if (b.rodzaj === 'dokument') ile.set(b.nazwa, (ile.get(b.nazwa) ?? 0) + 1)
+  return new Set([...ile].filter(([, n]) => n > 1).map(([nazwa]) => nazwa))
+}
+
+function etykieta(b: Byt, powtorzone: ReadonlySet<string>): string {
+  const folder = b.rodzaj === 'dokument' && powtorzone.has(b.nazwa) ? folderDokumentu(b) : ''
+  return folder ? `${folder}/${b.nazwa}` : b.nazwa
+}
+
+// Etykieta dokumentu: nazwa pliku, a gdy ta sama nazwa jest w grafie więcej niż raz (README.md), z folderem
+export function etykietaDokumentu(b: Byt, dane: GrafDane): string {
+  return etykieta(b, powtorzoneNazwy(dane))
+}
+
 export function zbudujGraf(dane: GrafDane): Graph {
+  const powtorzone = powtorzoneNazwy(dane)
   const graf = new Graph({ type: 'undirected', multi: false })
   for (const b of dane.byty) {
     const kat = hasz01(b.id) * Math.PI * 2
@@ -67,7 +90,7 @@ export function zbudujGraf(dane: GrafDane): Graph {
       y: Math.sin(kat) * promien,
       size: rozmiarBytu(b),
       color: kolorBytu(b),
-      label: b.nazwa,
+      label: etykieta(b, powtorzone),
     })
   }
   for (const r of dane.relacje) {
@@ -107,6 +130,8 @@ export function szukajBytow(dane: GrafDane, fraza: string, limit = 8): Byt[] {
   return trafienia.slice(0, limit).map((t) => t.byt)
 }
 
+const KOLEJNOSC_RELACJI = ['odwoluje_sie', 'podobny', 'zawiera', 'uzywa', 'wspomina', 'wspolwystepuje']
+
 export function sasiedzi(dane: GrafDane, id: string): { byt: Byt; rodzaj: string }[] {
   const poId = new Map(dane.byty.map((b) => [b.id, b]))
   const wynik: { byt: Byt; rodzaj: string; waga: number }[] = []
@@ -115,7 +140,12 @@ export function sasiedzi(dane: GrafDane, id: string): { byt: Byt; rodzaj: string
     const byt = inny ? poId.get(inny) : undefined
     if (byt) wynik.push({ byt, rodzaj: r.rodzaj, waga: r.waga })
   }
-  wynik.sort((a, b) => b.waga - a.waga)
+  // Wagi różnych relacji mają inne skale (podobieństwo vs liczba dokumentów), więc najpierw rodzaj
+  const priorytet = (rodzaj: string) => {
+    const i = KOLEJNOSC_RELACJI.indexOf(rodzaj)
+    return i === -1 ? KOLEJNOSC_RELACJI.length : i
+  }
+  wynik.sort((a, b) => priorytet(a.rodzaj) - priorytet(b.rodzaj) || b.waga - a.waga || a.byt.nazwa.localeCompare(b.byt.nazwa, 'pl'))
   return wynik.map(({ byt, rodzaj }) => ({ byt, rodzaj }))
 }
 

@@ -1,22 +1,37 @@
 // Dane grafu wiedzy z /api/graf (wspólne dla płótna Sieci, paneli i modułu „Graf wiedzy”)
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { GrafDane } from '../typy'
 
-// Graf pobieramy raz, dopiero gdy rdzeń jest online (offline zapytanie kończyłoby się błędem w konsoli)
-export function useGrafDane(polaczony: boolean): GrafDane | null {
+export type StanGrafu = 'offline' | 'wczytuje' | 'blad' | 'ok'
+
+export type DaneGrafu = { stan: StanGrafu; dane: GrafDane | null; ponow(): void }
+
+// Graf pobieramy raz, dopiero gdy rdzeń jest online (offline zapytanie kończyłoby się błędem w konsoli).
+// Błąd pobrania zostaje widoczny (stan „blad”) do ręcznego ponowienia albo do następnego połączenia.
+export function useGrafDane(polaczony: boolean): DaneGrafu {
   const [dane, setDane] = useState<GrafDane | null>(null)
+  const [blad, setBlad] = useState(false)
+  const [proba, setProba] = useState(0)
   useEffect(() => {
     if (!polaczony || dane) return
     let zywy = true
+    setBlad(false)
     fetch('/api/graf')
-      .then((odp) => (odp.ok ? (odp.json() as Promise<GrafDane>) : null))
-      .then((d) => {
-        if (zywy && d) setDane(d)
+      .then((odp) => {
+        if (!odp.ok) throw new Error(`HTTP ${odp.status}`)
+        return odp.json() as Promise<GrafDane>
       })
-      .catch(() => {}) // spróbujemy ponownie po następnym połączeniu
+      .then((d) => {
+        if (zywy) setDane(d)
+      })
+      .catch(() => {
+        if (zywy) setBlad(true)
+      })
     return () => {
       zywy = false
     }
-  }, [polaczony, dane])
-  return dane
+  }, [polaczony, dane, proba])
+  const ponow = useCallback(() => setProba((n) => n + 1), [])
+  const stan: StanGrafu = dane ? 'ok' : !polaczony ? 'offline' : blad ? 'blad' : 'wczytuje'
+  return { stan, dane, ponow }
 }

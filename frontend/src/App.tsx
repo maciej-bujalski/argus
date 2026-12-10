@@ -50,7 +50,7 @@ export default function App() {
   const zamknijPodglad = useCallback(() => setOtwarte(null), [])
   const fps = useFps()
   const [widok, setWidok] = useState<Widok>('rdzen')
-  const graf = useGrafDane(polaczony)
+  const { stan: stanGrafu, dane: graf, ponow: ponowGraf } = useGrafDane(polaczony)
   const [rodzaje, setRodzaje] = useState<ReadonlySet<string>>(WSZYSTKIE_RODZAJE)
   const [wybranyByt, setWybranyByt] = useState<string | null>(null)
   const przelaczRodzaj = useCallback((r: RodzajBytu) => {
@@ -175,7 +175,7 @@ export default function App() {
   return (
     <div className={`app stan-${stan} widok-${widok}`}>
       {widok === 'rdzen' && <div className="scena"><Scena stan={stan} wezly={wezly} fokus={wezel?.id ?? null} /></div>}
-      {widok === 'siec' && <Siec dane={graf} rodzaje={rodzaje} wybrany={wybranyByt} onWybierz={setWybranyByt} zrodla={zrodla} />}
+      {widok === 'siec' && <Siec dane={graf} stanGrafu={stanGrafu} onPonow={ponowGraf} rodzaje={rodzaje} wybrany={wybranyByt} onWybierz={setWybranyByt} zrodla={zrodla} />}
       <div className="siatka-hud" />
       <i className="naroznik n-lg" /><i className="naroznik n-pg" /><i className="naroznik n-ld" /><i className="naroznik n-pd" />
 

@@ -311,7 +311,7 @@ nav button[data-etap]:hover::after { content: attr(data-etap); position: absolut
 .siec::before { left: -1px; top: -1px; border-left: 1px solid var(--cyjan); border-top: 1px solid var(--cyjan); }
 .siec::after { right: -1px; bottom: -1px; border-right: 1px solid var(--szkarlat); border-bottom: 1px solid var(--szkarlat); }
 .siec-plotno { position: absolute; inset: 0; }
-.siec-komunikat { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px;
+.siec-komunikat { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 14px; text-align: center; padding: 20px;
   font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tekst-s); }
 .siec-podpis, .siec-pomoc { position: absolute; left: 12px; pointer-events: none; font-family: var(--mono); font-size: 9.5px;
   letter-spacing: 0.14em; text-transform: uppercase; color: var(--tekst-ss); display: flex; gap: 14px; }

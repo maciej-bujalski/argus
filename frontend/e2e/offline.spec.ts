@@ -2,7 +2,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type ChildProcess, spawn } from 'node:child_process'
 import { expect, test } from '@playwright/test'
-import { STRONA } from './pomocnicze'
+import { STRONA, zbierajBledy } from './pomocnicze'
 
 // Ten sam port co w playwright.config.ts (BACKEND_OFFLINE): Vite na 5182 kieruje tu ruch
 const PORT = 8767
@@ -60,4 +60,20 @@ test('offline: zatrzymanie backendu pokazuje offline, restart przywraca online',
   } finally {
     zabij(backend)
   }
+})
+
+test('offline: widok Sieć mówi, że rdzeń jest offline, i nie pyta o graf', async ({ page }) => {
+  // Backend nie działa od początku (Vite na 5182 kieruje ruch w próżnię)
+  const bledy = zbierajBledy(page)
+  const zapytania: string[] = []
+  page.on('request', (r) => {
+    if (r.url().includes('/api/graf')) zapytania.push(r.url())
+  })
+  await page.goto(STRONA)
+  await expect(page.getByText('Rdzeń · offline')).toBeVisible({ timeout: 10_000 })
+  await page.getByRole('button', { name: /Sieć/ }).click()
+  await expect(page.getByText('Rdzeń offline: sieć pojawi się po połączeniu')).toBeVisible()
+  await expect(page.getByText('Wczytuję sieć wiedzy…')).toHaveCount(0)
+  expect(zapytania).toEqual([])
+  expect(bledy.filter((b) => b.includes('/api/graf') || b.startsWith('pageerror'))).toEqual([])
 })

@@ -4,6 +4,7 @@ import Sigma from 'sigma'
 import type { NodeHoverDrawingFunction } from 'sigma/rendering'
 import type { GrafDane, Zrodlo } from '../typy'
 import { liczba, odmiana } from '../format'
+import type { StanGrafu } from './dane'
 import { idDokumentowZrodel, przemnozAlfe, sasiedzi, widoczne, zbudujGraf } from './graf'
 
 const KOLOR_KRAWEDZI = 'rgba(120,200,255,0.18)'
@@ -40,13 +41,15 @@ const rysujWyroznienie: NodeHoverDrawingFunction = (ctx, dane, ustawienia) => {
 
 type Props = {
   dane: GrafDane | null
+  stanGrafu: StanGrafu
+  onPonow(): void
   rodzaje: ReadonlySet<string>
   wybrany: string | null
   onWybierz(id: string | null): void
   zrodla: Zrodlo[]
 }
 
-export default function Siec({ dane, rodzaje, wybrany, onWybierz, zrodla }: Props) {
+export default function Siec({ dane, stanGrafu, onPonow, rodzaje, wybrany, onWybierz, zrodla }: Props) {
   const kontener = useRef<HTMLDivElement>(null)
   const sigmaRef = useRef<Sigma | null>(null)
   const wybierzRef = useRef(onWybierz)
@@ -136,7 +139,8 @@ export default function Siec({ dane, rodzaje, wybrany, onWybierz, zrodla }: Prop
   useEffect(() => {
     const sigma = sigmaRef.current
     if (!sigma || !wybrany || !sigma.getGraph().hasNode(wybrany)) return
-    const punkty = [wybrany, ...sasiedziId]
+    // Sąsiedzi ukryci filtrem nie mają być w kadrze (zostawiliby pustą przestrzeń)
+    const punkty = [wybrany, ...[...sasiedziId].filter((id) => widoczneId.has(id))]
       .map((id) => sigma.getNodeDisplayData(id))
       .filter((d): d is NonNullable<typeof d> => d !== undefined)
     if (punkty.length === 0) return
@@ -145,12 +149,21 @@ export default function Siec({ dane, rodzaje, wybrany, onWybierz, zrodla }: Prop
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
     const ratio = Math.min(1, Math.max(0.3, 1.6 * Math.max(x1 - x0, y1 - y0)))
     void sigma.getCamera().animate({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, ratio }, { duration: 450 })
-  }, [wybrany, sasiedziId])
+  }, [wybrany, sasiedziId, widoczneId])
 
   const pusty = dane !== null && dane.byty.length === 0
   return (
     <div className="siec" data-widoczne={widoczneId.size} data-podswietlone={zrodlaId.size}>
-      {dane === null && <p className="siec-komunikat">Wczytuję sieć wiedzy…</p>}
+      {dane === null && stanGrafu === 'offline' && (
+        <p className="siec-komunikat">Rdzeń offline: sieć pojawi się po połączeniu</p>
+      )}
+      {dane === null && stanGrafu === 'wczytuje' && <p className="siec-komunikat">Wczytuję sieć wiedzy…</p>}
+      {dane === null && stanGrafu === 'blad' && (
+        <div className="siec-komunikat">
+          <p>Nie udało się wczytać sieci wiedzy</p>
+          <button type="button" className="nasluch" onClick={onPonow}>Spróbuj ponownie</button>
+        </div>
+      )}
       {pusty && <p className="siec-komunikat">Sieć jest pusta: dodaj foldery w ustawieniach</p>}
       {dane !== null && !pusty && (
         <>

@@ -392,5 +392,31 @@ def test_atrapa_w_wyborze_tylko_na_zyczenie(tmp_path):
     zwykly = glowny.zbuduj_wybor(parsuj_argumenty(["--katalog", str(tmp_path)]), swiat)
     testowy = glowny.zbuduj_wybor(parsuj_argumenty(["--katalog", str(tmp_path), "--mozg", "atrapa"]), swiat)
 
-    assert list(zwykly.tworcy) == ["lokalny", "ollama", "claude"]
+    assert list(zwykly.tworcy) == ["lokalny", "router", "ollama", "claude"]
     assert "atrapa" in testowy.tworcy
+
+
+def test_router_niedostepny_bez_kluczy_a_z_kluczem_dostepny(tmp_path, monkeypatch):
+    for zmienna in ("GROQ_API_KEY", "GEMINI_API_KEY", "MISTRAL_API_KEY", "OPENROUTER_API_KEY"):
+        monkeypatch.delenv(zmienna, raising=False)
+    monkeypatch.setattr(glowny, "sprawdz_ollame", lambda adres, model: "Ollama nie działa")
+    swiat = glowny.generuj_swiat_demo()
+    wybor = glowny.zbuduj_wybor(parsuj_argumenty(["--katalog", str(tmp_path)]), swiat)
+    assert "klucze.json" in wybor.powod_niedostepnosci("router")
+
+    (tmp_path / "klucze.json").write_text('{"groq": "k"}')
+    assert wybor.powod_niedostepnosci("router") is None
+    router = wybor.utworz("router")
+    assert [e for e, _, _ in router.ogniwa] == ["Groq"]  # Bielik tylko, gdy Ollama działa
+
+
+def test_router_dolacza_bielika_gdy_ollama_dziala(tmp_path, monkeypatch):
+    monkeypatch.setattr(glowny, "sprawdz_ollame", lambda adres, model: None)
+    (tmp_path / "klucze.json").write_text('{"gemini": "k"}')
+    wybor = glowny.zbuduj_wybor(parsuj_argumenty(["--katalog", str(tmp_path)]), glowny.generuj_swiat_demo())
+    assert [e for e, _, _ in wybor.utworz("router").ogniwa] == ["Gemini", "Bielik"]
+
+
+def test_skroc_sciezke_chowa_katalog_domowy(tmp_path):
+    assert glowny.skroc_sciezke(Path.home() / ".argus" / "klucze.json") == "~/.argus/klucze.json"
+    assert glowny.skroc_sciezke(Path("/inne/klucze.json")) == "/inne/klucze.json"

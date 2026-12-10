@@ -157,6 +157,7 @@ class Rozmowa:
                     fragmenty.append(kawalek)
                     await self.wyslij({"typ": "fragment", "tekst": kawalek})
 
+            await self._komunikaty_mozgu()
             czas_s = round(self.zegar() - start, 1)
             # Stan "mowie" ustawiamy PRZED wysłaniem odpowiedzi: przeglądarka może zacząć
             # czytać i oddać mowienie_koniec, zanim dojdzie do nas kolejne await.
@@ -171,10 +172,18 @@ class Rozmowa:
             self.stan = "czuwanie"
             raise
         except BladMozgu as e:
+            await self._komunikaty_mozgu()
             await self._wroc_po_bledzie(str(e))
         except Exception:
             logger.exception("Nieoczekiwany błąd podczas odpowiedzi")
             await self._wroc_po_bledzie("Wystąpił nieoczekiwany błąd. Spróbuj ponownie.")
+
+    async def _komunikaty_mozgu(self) -> None:
+        """Wpisy od mózgu do dziennika (router mówi, kto odpowiada i czemu przełączył)."""
+        pobierz = getattr(self.mozg, "pobierz_komunikaty", None)
+        if pobierz is not None:
+            for komunikat in pobierz():
+                await self._dziennik(komunikat, "info")
 
     def _fokus_ze_zrodel(self, trafienia: list[Trafienie]) -> str | None:
         """Węzeł, który pokazuje to samo co panel źródeł (a nie słowa z pytania).

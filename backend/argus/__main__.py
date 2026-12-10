@@ -1,4 +1,4 @@
-"""Punkt wejścia: uv run argus [--mozg lokalny|ollama|claude|atrapa] [--model NAZWA] [--port 8765]
+"""Punkt wejścia: uv run argus [--mozg lokalny|router|ollama|claude|atrapa] [--model NAZWA] [--port 8765]
 [--demo|--no-demo] [--embedder hash|st] [--katalog ~/.argus]."""
 
 import argparse
@@ -13,6 +13,7 @@ from argus.demo import generuj_swiat_demo, ustawienia_demo
 from argus.graf.budowa import zbuduj_graf
 from argus.graf.model import Graf
 from argus.mozg import ADRES_OLLAMY, MODEL_OLLAMY, Mozg, MozgAtrapa, MozgClaude, MozgLokalny, MozgOllama
+from argus.router import MozgRouter, wczytaj_klucze
 from argus.serwer import utworz_aplikacje
 from argus.swiat import Swiat
 from argus.wiedza.embeddingi import Embedder, EmbedderHash, EmbedderST
@@ -38,10 +39,11 @@ def parsuj_argumenty(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--mozg",
-        choices=["lokalny", "ollama", "claude", "atrapa"],
+        choices=["lokalny", "router", "ollama", "claude", "atrapa"],
         default=None,
         help="mózg na start (bez flagi: ostatnio wybrany w HUD, a na początku lokalny). "
-        "lokalny: cytuje Twoje dokumenty bez modelu; ollama: model lokalny w Ollamie (domyślnie Bielik); "
+        "lokalny: cytuje Twoje dokumenty bez modelu; router: darmowe modele w chmurze po kolei "
+        "(klucze w ~/.argus/klucze.json); ollama: model lokalny w Ollamie (domyślnie Bielik); "
         "claude: Claude Code CLI (zużywa limit subskrypcji)",
     )
     parser.add_argument(
@@ -65,18 +67,46 @@ def parsuj_argumenty(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def skroc_sciezke(sciezka: Path) -> str:
+    """Ścieżka z ~ zamiast katalogu domowego (podpowiedzi w HUD nie pokazują nazwy konta)."""
+    try:
+        return "~/" + str(sciezka.relative_to(Path.home()))
+    except ValueError:
+        return str(sciezka)
+
+
 def zbuduj_wybor(args: argparse.Namespace, swiat: Swiat) -> WyborMozgu:
     """Mózgi do wyboru w HUD. --model dotyczy mózgu z --mozg; pozostałe mają swoje domyślne modele."""
     model_ollamy = args.model if args.mozg == "ollama" and args.model else MODEL_OLLAMY
     model_claude = args.model if args.mozg == "claude" and args.model else "sonnet"
+    plik_kluczy = args.katalog / "klucze.json"
+
+    def bielik() -> MozgOllama:
+        return MozgOllama(model=model_ollamy, wlasciciel=swiat.wlasciciel)
+
+    def router() -> MozgRouter:
+        # Bielik na końcu kolejki, jeśli Ollama działa: bez limitów i bez wysyłania dokumentów w sieć
+        zapas = bielik() if sprawdz_ollame(ADRES_OLLAMY, model_ollamy) is None else None
+        return MozgRouter.z_kluczy(wczytaj_klucze(plik_kluczy), zapas, swiat.wlasciciel)
+
+    def sprawdz_router() -> str | None:
+        if wczytaj_klucze(plik_kluczy):
+            return None
+        return f"Brak kluczy API. Dodaj np. klucz Groq do {skroc_sciezke(plik_kluczy)}"
+
     tworcy: dict[str, Callable[[], Mozg]] = {
         "lokalny": MozgLokalny,
-        "ollama": lambda: MozgOllama(model=model_ollamy, wlasciciel=swiat.wlasciciel),
+        "router": router,
+        "ollama": bielik,
         "claude": lambda: MozgClaude(model=model_claude, wlasciciel=swiat.wlasciciel),
     }
     if args.mozg == "atrapa":
         tworcy["atrapa"] = MozgAtrapa  # tylko na wyraźne życzenie (testy e2e)
-    sprawdz = {"ollama": lambda: sprawdz_ollame(ADRES_OLLAMY, model_ollamy), "claude": sprawdz_claude}
+    sprawdz = {
+        "router": sprawdz_router,
+        "ollama": lambda: sprawdz_ollame(ADRES_OLLAMY, model_ollamy),
+        "claude": sprawdz_claude,
+    }
     plik = args.katalog / "mozg.json"
     if args.mozg:
         return WyborMozgu(tworcy, args.mozg, plik, sprawdz)

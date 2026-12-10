@@ -25,7 +25,7 @@ Wersja 0.1: to, co działa po etapach 1–3, i plan reszty. Nagranie i zrzuty po
   co 2 sekundy; mózg niedostępny albo zbyt długie pytanie kończy się komunikatem, a nie zawieszonym ekranem.
 
 Prywatność: rozpoznawanie mowy w Chrome działa w chmurze Google, a w trybie `claude` treść rozmów idzie do
-Anthropic. Lokalny głos to etap 5; do tego czasu nie traktuj ARGUS-a jak narzędzia w pełni offline
+Anthropic, a w trybie `router` do dostawców darmowych modeli (opis niżej). Lokalny głos to etap 5; do tego czasu nie traktuj ARGUS-a jak narzędzia w pełni offline
 (tryby `--mozg lokalny` (domyślny), `--mozg ollama` i `--mozg atrapa` nie wysyłają nic poza przeglądarką,
 o ile nie używasz mikrofonu).
 
@@ -101,7 +101,10 @@ a model embeddingów działa lokalnie. Indeks leży w `~/.argus/`, poza repozyto
 wyłącznie fragmenty wybrane do odpowiedzi na dane pytanie (najwyżej 5, każdy do 1200 znaków) razem z pytaniem.
 Dane wrażliwe są zamaskowane już w indeksie, a treść fragmentów w prompcie jest oznaczona jako dane, nie
 polecenia (ochrona przed wstrzyknięciem instrukcji z dokumentu). W trybach `--mozg lokalny` (domyślny),
-`--mozg ollama` i `--mozg atrapa` nic nie wychodzi poza komputer.
+`--mozg ollama` i `--mozg atrapa` nic nie wychodzi poza komputer. W trybie `--mozg router` pytania z fragmentami
+dokumentów idą tylko do Groqa (według regulaminu nie uczy modeli na danych z API) albo do Bielika na tym
+komputerze; Gemini, Mistral i OpenRouter w darmowych planach mogą uczyć się na danych, więc dostają tylko
+pytania bez dokumentów.
 
 ### Model
 
@@ -220,14 +223,28 @@ Ocenę powtarzasz poleceniem `uv run python -m argus.graf.ocena` (w `backend/`).
     (`ollama pull SpeakLeash/bielik-11b-v2.3-instruct:Q4_K_M`, ~6,7 GB, wygodnie działa od 16 GB RAM).
     Na Macu z M-procesorem pierwsza odpowiedź trwa ok. 12 s (ładowanie modelu), kolejne kilka sekund.
     Bywa, że powoła się na przypis, którego nie ma w źródłach, więc warto zerknąć do panelu źródeł;
+  - `--mozg router`, klucze API w `~/.argus/klucze.json`: darmowe modele w chmurze pytane po kolei
+    (Groq, Gemini, Mistral, OpenRouter, na końcu Bielik, jeśli Ollama działa). Gdy dostawca odpowie
+    błędem 429 (limit wyczerpany), router przechodzi do następnego i przez czas z nagłówka `Retry-After`
+    (bez nagłówka 15 minut) go pomija. Rozmowa ma wspólną historię, więc po przełączeniu kolejny model
+    zna poprzednie pytania. W dzienniku HUD-a widać, kto odpowiedział i dlaczego nastąpiło przełączenie.
+    Wystarczy jeden klucz, np. z [Groq](https://console.groq.com) (darmowy, bez karty):
+
+    ```json
+    {"groq": "gsk_...", "gemini": {"klucz": "AIza...", "model": "gemini-flash-lite-latest"}}
+    ```
+
+    Zamiast pliku można użyć zmiennych `GROQ_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`,
+    `OPENROUTER_API_KEY`. Limity darmowych planów często się zmieniają, dlatego router nie zakłada żadnych
+    liczb, tylko reaguje na odmowę;
   - `--mozg claude`, zalogowany [Claude Code](https://claude.com/claude-code) (`claude auth login`): ARGUS woła `claude -p`
     na koncie Claude Code osoby, która go uruchamia. Pytania i odpowiedzi trafiają więc do Anthropic,
     a serwer ARGUS-a nasłuchuje tylko na `127.0.0.1`;
   - `--mozg atrapa`: atrapa, która odpowiada kilkoma gotowymi zdaniami. Wystarczy do obejrzenia interfejsu
     i do testów, nie wymaga niczego.
 
-  Mózg można też zmienić w HUD-zie (przyciski Lokalny / Bielik / Claude nad polem polecenia). Niedostępny
-  mózg jest wyłączony, a po najechaniu mówi dlaczego (np. Ollama nie działa albo brakuje modelu). Wybór
+  Mózg można też zmienić w HUD-zie (przyciski Lokalny / Darmowe / Bielik / Claude nad polem polecenia). Niedostępny
+  mózg jest wyłączony, a po najechaniu mówi dlaczego (np. Ollama nie działa, brakuje modelu albo kluczy API). Wybór
   działa od kolejnego pytania i jest zapamiętany w `~/.argus/mozg.json`; flaga `--mozg` przy starcie
   ma przed nim pierwszeństwo.
 
@@ -245,6 +262,7 @@ Backend osobno, z opcjami:
 ```bash
 cd backend
 uv run argus                    # mózg lokalny (cytuje Twoje dokumenty, bez modelu)
+uv run argus --mozg router      # darmowe modele po kolei (klucze w ~/.argus/klucze.json)
 uv run argus --mozg ollama      # Bielik 11B w Ollamie (lokalnie, bez limitów)
 uv run argus --mozg ollama --model llama3.2  # inny model z Ollamy
 uv run argus --mozg claude      # prawdziwy Claude (zużywa limit subskrypcji)
@@ -285,6 +303,7 @@ backend/argus/
   serwer.py     FastAPI: /api/zdrowie, /api/swiat, /api/zrodlo, /api/graf, WebSocket /ws
   rozmowa.py    maszyna stanów jednej rozmowy, wyszukiwanie źródeł przed odpowiedzią
   mozg.py       MozgLokalny (cytaty bez modelu), MozgOllama (/api/chat, strumień), MozgClaude (claude -p) i MozgAtrapa
+  router.py     MozgOpenAI (API zgodne z OpenAI, strumień SSE) i MozgRouter (kolejka darmowych modeli)
   wybor_mozgu.py  które mózgi są dostępne, aktualny wybór i jego zapis w ~/.argus/mozg.json
   swiat.py      model świata i dobór fokusu
   demo.py       generator świata demo

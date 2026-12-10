@@ -328,3 +328,33 @@ def test_mowienie_koniec_zaraz_po_odpowiedzi_jest_respektowane():
 
     rozmowa = asyncio.run(scenariusz())
     assert rozmowa.stan == "czuwanie"
+
+
+class MozgZKomunikatami(MozgAtrapa):
+    def pobierz_komunikaty(self):
+        return ["Groq: limit wyczerpany, przełączam dalej", "Odpowiada: Gemini"]
+
+
+def test_komunikaty_mozgu_trafiaja_do_dziennika():
+    async def scenariusz():
+        rozmowa, z = zbuduj(MozgZKomunikatami(["Tak."], opoznienie_s=0))
+        await rozmowa.zapytaj("cześć")
+        return z
+
+    teksty = [e["tekst"] for e in asyncio.run(scenariusz()) if e["typ"] == "dziennik"]
+    assert "Groq: limit wyczerpany, przełączam dalej" in teksty
+    assert teksty.index("Odpowiada: Gemini") < next(i for i, t in enumerate(teksty) if t.startswith("Odpowiedź w"))
+
+
+def test_komunikaty_mozgu_trafiaja_do_dziennika_takze_po_bledzie():
+    class Zawiodl(MozgBlad):
+        def pobierz_komunikaty(self):
+            return ["Groq: limit wyczerpany, przełączam dalej"]
+
+    async def scenariusz():
+        rozmowa, z = zbuduj(Zawiodl(BladMozgu("Żaden darmowy model nie odpowiedział")))
+        await rozmowa.zapytaj("cześć")
+        return z
+
+    teksty = [e["tekst"] for e in asyncio.run(scenariusz()) if e["typ"] == "dziennik"]
+    assert "Groq: limit wyczerpany, przełączam dalej" in teksty

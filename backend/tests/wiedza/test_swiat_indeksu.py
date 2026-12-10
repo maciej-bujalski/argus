@@ -149,3 +149,16 @@ def test_slowa_wezla_bez_krotkich_rdzeni_i_slow_pomocniczych():
     assert _rdzenie("Notatki dla Ady nad morzem") == ("notat", "ady", "morze")
     assert _rdzenie("CV") == ()
     assert "na" not in _rdzenie("plan-na-rok")
+
+
+def test_luzne_pliki_folderu_to_jeden_wezel(indeks):
+    # Pliki leżące bezpośrednio w folderze (bez podfolderu) tworzą jeden węzeł folderu,
+    # a nie po węźle na plik: inaczej płaski folder notatek zajmuje całą scenę.
+    swiat = swiat_z_indeksu(indeks, "Ada Nowak")
+    kariera = next(w for w in swiat.wezly if w.obszar == "kariera")
+    notatki = next(w for w in swiat.wezly if w.obszar == "wiedza")
+
+    assert (kariera.nazwa, kariera.prefiks) == ("Kariera", "Kariera/")
+    assert kariera.opis.startswith("8 dokumentów")
+    assert (notatki.nazwa, notatki.prefiks) == ("Notatki", "Notatki/")
+    assert sum(w.obszar == "kariera" for w in swiat.wezly) == 1

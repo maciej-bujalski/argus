@@ -69,3 +69,14 @@ def test_do_json_klucze():
         "wlasciciel", "wezly", "liczba_wezlow", "liczba_polaczen", "aktywnosc_24h",
     }
     assert set(dane["wezly"][0]) == {"id", "nazwa", "opis", "obszar"}
+
+
+def test_zrodlo_trafia_do_najdluzszego_prefiksu():
+    from argus.swiat import Swiat, Wezel, wezel_zrodla
+    ogolny = Wezel("notatki", "Notatki", "", "wiedza", (), "Notatki/")
+    kursy = Wezel("kursy", "Kursy", "", "wiedza", (), "Notatki/Kursy/")
+    swiat = Swiat("x", (ogolny, kursy), 0, 0, (0,) * 24)
+
+    assert wezel_zrodla("Notatki/Kursy/sql.md", swiat) == "kursy"
+    assert wezel_zrodla("Notatki/plan.md", swiat) == "notatki"
+    assert wezel_zrodla("Inne/a.md", swiat) is None

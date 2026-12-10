@@ -64,14 +64,15 @@ class _Grupa:
 
 
 def _grupy(pliki: list[tuple[str, str, int, float]]) -> list[_Grupa]:
-    """Podfolder drugiego poziomu albo (gdy pliku nie ma w podfolderze) sam plik."""
+    """Podfolder drugiego poziomu; pliki leżące luzem w folderze tworzą jedną grupę folderu
+    (płaski folder notatek byłby inaczej rozbity na węzeł na plik)."""
     grupy: dict[str, _Grupa] = {}
     for wzgledna, obszar, n_frag, _ in pliki:
         czesci = wzgledna.split("/")
         if len(czesci) >= 3:
             klucz, nazwa, prefiks = "/".join(czesci[:2]), czesci[1], "/".join(czesci[:2]) + "/"
         else:
-            klucz, nazwa, prefiks = wzgledna, czesci[-1].rsplit(".", 1)[0], wzgledna
+            klucz, nazwa, prefiks = czesci[0] + "/", czesci[0], czesci[0] + "/"
         g = grupy.setdefault(klucz, _Grupa(nazwa, obszar, prefiks))
         g.dokumenty += 1
         g.fragmenty += n_frag

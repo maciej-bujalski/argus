@@ -60,9 +60,10 @@ def _wystepuje(fraza: str, tekst: str) -> bool:
 
 
 def wezel_zrodla(wzgledna: str, swiat: Swiat) -> str | None:
-    """Id pierwszego węzła, którego niepusty prefiks ścieżki pasuje do pliku (źródła)."""
-    return next(
-        (w.id for w in swiat.wezly if w.prefiks and wzgledna.startswith(w.prefiks)), None)
+    """Id węzła o najdłuższym niepustym prefiksie ścieżki pasującym do pliku (źródła).
+    Najdłuższy, bo węzeł folderu ("Notatki/") obejmuje też ścieżki węzłów podfolderów."""
+    pasujace = [w for w in swiat.wezly if w.prefiks and wzgledna.startswith(w.prefiks)]
+    return max(pasujace, key=lambda w: len(w.prefiks)).id if pasujace else None
 
 
 def dobierz_fokus(tekst: str, swiat: Swiat) -> str | None:

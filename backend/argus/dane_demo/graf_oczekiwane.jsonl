@@ -1,7 +1,7 @@
 {"plik": "Projekty/Herbaciarnia/README.md", "byty": ["Python", "pandas", "scikit-learn", "Prophet", "SQLite", "matplotlib", "ARIMA", "SQL", "RFM", "k-średnich", "segmentacja klientów", "prognoza popytu", "sezonowość", "MAPE", "analiza sprzedaży"]}
 {"plik": "Projekty/Rowery miejskie/README.md", "byty": ["LightGBM", "MAPE", "IMGW", "szeregi czasowe", "prognoza wypożyczeń", "Python", "uv", "cechy opóźnione", "punkt odniesienia", "wpływ pogody"]}
-{"plik": "Projekty/Sad i pogoda/README.md", "byty": ["ESP32", "Raspberry Pi", "SQLite", "SMS", "przymrozki", "czujniki", "model klasyfikacyjny", "recall", "precyzja", "Python", "prognoza pogody", "mikroklimat"]}
-{"plik": "Projekty/Herbaciarnia/wyniki-prognozy-popytu.md", "byty": ["Prophet", "ARIMA", "LightGBM", "MAPE", "prognoza popytu", "walidacja kroczącego okna", "sezonowość", "Black Friday", "model naiwny", "promocje"]}
+{"plik": "Projekty/Sad i pogoda/README.md", "byty": ["ESP32", "Raspberry Pi", "SQLite", "SMS", "przymrozki", "czujniki", "model klasyfikacyjny", "recall", "precyzja", "prognoza pogody", "mikroklimat"]}
+{"plik": "Projekty/Herbaciarnia/wyniki-prognozy-popytu.md", "byty": ["Prophet", "ARIMA", "LightGBM", "MAPE", "prognoza popytu", "walidacja kroczącego okna", "sezonowość", "Black Friday", "promocje"]}
 {"plik": "Notatki/kurs-dbt.md", "byty": ["dbt", "ELT", "staging", "marts", "incremental", "snapshoty", "DuckDB", "materializacje", "graf zależności", "testy"]}
 {"plik": "Notatki/kurs-sql.md", "byty": ["SQL", "funkcje okna", "CTE", "ROW_NUMBER", "LAG", "LEAD", "EXPLAIN", "GROUP BY", "indeks", "retencja miesięczna", "pandas", "plany zapytań"]}
 {"plik": "Notatki/walidacja-modeli.md", "byty": ["wyciek danych", "TimeSeriesSplit", "scikit-learn", "walidacja krocząca", "niezrównoważone klasy", "recall", "precyzja", "MAPE", "MAE", "model naiwny", "punkt odniesienia", "interpretowalność"]}

@@ -10,6 +10,8 @@ from dataclasses import replace
 from pathlib import Path
 
 from argus.demo import generuj_swiat_demo, ustawienia_demo
+from argus.graf.budowa import zbuduj_graf
+from argus.graf.model import Graf
 from argus.mozg import Mozg, MozgAtrapa, MozgClaude
 from argus.serwer import utworz_aplikacje
 from argus.swiat import Swiat
@@ -110,8 +112,8 @@ def ostrzezenie_o_pominietych(p: Pominiete) -> str | None:
 
 def zindeksuj_swiat(
     ustawienia: Ustawienia, plik_indeksu: Path, embedder: Embedder
-) -> tuple[Swiat, Wyszukiwarka]:
-    """Indeksacja przyrostowa przy starcie (niezmienione pliki są pomijane) i świat z indeksu."""
+) -> tuple[Swiat, Wyszukiwarka, Graf]:
+    """Indeksacja przyrostowa przy starcie (niezmienione pliki są pomijane), graf wiedzy i świat z indeksu."""
     plik_indeksu.parent.mkdir(parents=True, exist_ok=True)
     indeks = Indeks(plik_indeksu)
     start = time.monotonic()
@@ -130,7 +132,23 @@ def zindeksuj_swiat(
         print(f"Pominięto: {blad}")
     if stat.maski:
         print("Zamaskowano dane wrażliwe: " + ", ".join(f"{k} {v}" for k, v in sorted(stat.maski.items())))
-    return swiat_z_indeksu(indeks, ustawienia.wlasciciel), Wyszukiwarka(indeks, embedder, tryb_dla_embeddera(embedder))
+    graf = zbuduj_graf_przy_starcie(indeks)
+    swiat = swiat_z_indeksu(indeks, ustawienia.wlasciciel, liczba_polaczen=len(graf.relacje))
+    return swiat, Wyszukiwarka(indeks, embedder, tryb_dla_embeddera(embedder)), graf
+
+
+def zbuduj_graf_przy_starcie(indeks: Indeks) -> Graf:
+    """Graf wiedzy z indeksu; błąd budowy nie zatrzymuje aplikacji (wtedy graf jest pusty)."""
+    start = time.monotonic()
+    try:
+        graf = zbuduj_graf(indeks)
+    except Exception as blad:  # noqa: BLE001 - bez grafu reszta ARGUS-a działa normalnie
+        print(f"Ostrzeżenie: nie udało się zbudować grafu wiedzy ({blad}). Sieć będzie pusta.")
+        return Graf((), ())
+    czas = f"{time.monotonic() - start:.1f}".replace(".", ",")
+    pominiete = f", pominięto {graf.pominiete_byty} bytów (limit)" if graf.pominiete_byty else ""
+    print(f"Graf wiedzy: {len(graf.byty)} bytów, {len(graf.relacje)} relacji ({czas} s){pominiete}.")
+    return graf
 
 
 def nazwa_pliku_indeksu(demo: bool, embedder: Embedder) -> str:
@@ -150,7 +168,7 @@ def podpowiedz_o_starych_indeksach(katalog: Path) -> None:
               "z modelem) i mogą zawierać niezamaskowane dane; możesz je usunąć.")
 
 
-def przygotuj_swiat(args: argparse.Namespace) -> tuple[Swiat, Wyszukiwarka | None]:
+def przygotuj_swiat(args: argparse.Namespace) -> tuple[Swiat, Wyszukiwarka | None, Graf | None]:
     if args.demo:
         ustawienia = replace(ustawienia_demo(), wlasciciel=WLASCICIEL_DEMO)
     else:
@@ -173,18 +191,18 @@ def przygotuj_swiat(args: argparse.Namespace) -> tuple[Swiat, Wyszukiwarka | Non
     except Exception as blad:  # noqa: BLE001 - bez indeksu nadal da się porozmawiać
         print(f"Ostrzeżenie: indeksowanie nie powiodło się ({blad}). Uruchamiam świat bez pamięci wiedzy.")
         if args.demo:
-            return generuj_swiat_demo(), None
+            return generuj_swiat_demo(), None, None
         # Własny świat nie może udawać fikcyjnej Ady: pusty świat z nazwą właściciela
-        return swiat_z_indeksu(Indeks(":memory:"), ustawienia.wlasciciel), None
+        return swiat_z_indeksu(Indeks(":memory:"), ustawienia.wlasciciel), None, None
 
 
 def main(argv: list[str] | None = None) -> None:
     import uvicorn
 
     args = parsuj_argumenty(argv)
-    swiat, wyszukiwarka = przygotuj_swiat(args)
+    swiat, wyszukiwarka, graf = przygotuj_swiat(args)
     frontend = DIST if DIST.is_dir() else None
-    app = utworz_aplikacje(zbuduj_fabryke(args, swiat), swiat, frontend, wyszukiwarka)
+    app = utworz_aplikacje(zbuduj_fabryke(args, swiat), swiat, frontend, wyszukiwarka, graf)
     # Tylko localhost: asystent zna dane osobiste, nie wystawiamy go do sieci.
     # Krótki limit zamykania: otwarte WebSockety nie mogą blokować Ctrl+C.
     uvicorn.run(app, host="127.0.0.1", port=args.port, timeout_graceful_shutdown=2)

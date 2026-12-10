@@ -155,9 +155,9 @@ def test_no_demo_awaria_indeksowania_daje_pusty_swiat_wlasciciela(monkeypatch, t
         raise sqlite3.OperationalError("baza uszkodzona")
 
     monkeypatch.setattr(glowny, "zindeksuj_swiat", pada)
-    swiat, wyszukiwarka = glowny.przygotuj_swiat(parsuj_argumenty(_hash(tmp_path, "--no-demo")))
+    swiat, wyszukiwarka, graf = glowny.przygotuj_swiat(parsuj_argumenty(_hash(tmp_path, "--no-demo")))
 
-    assert wyszukiwarka is None
+    assert wyszukiwarka is None and graf is None
     assert swiat.wlasciciel == "Jan Kowalski"
     assert [w.id for w in swiat.wezly] == ["internet"]
     assert swiat.liczba_wezlow == 0 and swiat.aktywnosc_24h == (0,) * 24
@@ -166,9 +166,9 @@ def test_no_demo_awaria_indeksowania_daje_pusty_swiat_wlasciciela(monkeypatch, t
 
 def test_demo_awaria_indeksowania_wraca_do_swiata_demo(monkeypatch, tmp_path):
     monkeypatch.setattr(glowny, "zindeksuj_swiat", lambda *a, **k: 1 / 0)
-    swiat, wyszukiwarka = glowny.przygotuj_swiat(parsuj_argumenty(_hash(tmp_path)))
+    swiat, wyszukiwarka, graf = glowny.przygotuj_swiat(parsuj_argumenty(_hash(tmp_path)))
 
-    assert wyszukiwarka is None and swiat.wlasciciel == "Ada Nowak" and len(swiat.wezly) == 7
+    assert wyszukiwarka is None and graf is None and swiat.wlasciciel == "Ada Nowak" and len(swiat.wezly) == 7
 
 
 @pytest.mark.parametrize("tresc", ['to nie jest toml [[[', '[[folder]]\nobszar = "wiedza"\n',
@@ -191,9 +191,9 @@ def test_zindeksuj_swiat_wybiera_tryb_wg_kalibracji(monkeypatch, tmp_path):
 
     monkeypatch.setattr(Indeks, "zindeksuj", lambda self, *a, **k: StatystykaIndeksacji())
     u = Ustawienia(foldery=(), wykluczenia=())
-    _, s = glowny.zindeksuj_swiat(u, tmp_path / "a.sqlite", EmbedderST("BAAI/bge-m3"))
+    _, s, _ = glowny.zindeksuj_swiat(u, tmp_path / "a.sqlite", EmbedderST("BAAI/bge-m3"))
     assert s.tryb == "wektor"
-    _, s = glowny.zindeksuj_swiat(u, tmp_path / "b.sqlite", glowny.EmbedderHash())
+    _, s, _ = glowny.zindeksuj_swiat(u, tmp_path / "b.sqlite", glowny.EmbedderHash())
     assert s.tryb == "hybryda"
 
 
@@ -296,3 +296,42 @@ def test_brak_podpowiedzi_bez_starych_plikow(monkeypatch, tmp_path, capsys):
     glowny.main(_hash(tmp_path))
 
     assert "nieużywane" not in capsys.readouterr().out
+
+
+def test_start_loguje_graf(monkeypatch, tmp_path, capsys):
+    _podmien_uvicorn(monkeypatch)
+
+    glowny.main(_hash(tmp_path))
+
+    linia = next(l for l in capsys.readouterr().out.splitlines() if l.startswith("Graf wiedzy:"))
+    assert re.search(r"Graf wiedzy: \d+ bytów, \d+ relacji \(\d+,\d s\)", linia)
+
+
+def test_start_podaje_liczbe_polaczen_z_grafu(monkeypatch, tmp_path):
+    wywolania = _podmien_uvicorn(monkeypatch)
+
+    glowny.main(_hash(tmp_path))
+
+    from fastapi.testclient import TestClient
+
+    klient = TestClient(wywolania[0][0], base_url="http://localhost")
+    graf = klient.get("/api/graf").json()
+    assert klient.get("/api/swiat").json()["liczba_polaczen"] == len(graf["relacje"]) > 0
+
+
+def test_blad_grafu_nie_zatrzymuje_startu(monkeypatch, tmp_path, capsys):
+    wywolania = _podmien_uvicorn(monkeypatch)
+
+    def pada(*a, **k):
+        raise RuntimeError("graf zepsuty")
+
+    monkeypatch.setattr(glowny, "zbuduj_graf", pada)
+    glowny.main(_hash(tmp_path))
+
+    assert "graf zepsuty" in capsys.readouterr().out
+    from fastapi.testclient import TestClient
+
+    klient = TestClient(wywolania[0][0], base_url="http://localhost")
+    assert klient.get("/api/graf").json()["statystyki"]["byty"] == 0
+    swiat = klient.get("/api/swiat").json()
+    assert swiat["liczba_wezlow"] > 100 and swiat["liczba_polaczen"] == 0

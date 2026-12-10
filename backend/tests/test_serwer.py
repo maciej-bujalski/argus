@@ -308,3 +308,41 @@ def test_api_odrzuca_obcy_origin_takze_dla_zrodla(tmp_path):
 ])
 def test_api_przepuszcza_lokalne_zapytania(naglowki):
     assert _klient().get("/api/swiat", headers=naglowki).status_code == 200
+
+
+# --- graf wiedzy ---
+
+def _klient_z_grafem(graf):
+    return KlientLokalny(
+        utworz_aplikacje(MozgAtrapa, generuj_swiat_demo(), graf=graf), base_url="http://localhost"
+    )
+
+
+def test_api_graf_demo(tmp_path):
+    from argus.__main__ import zindeksuj_swiat
+    from argus.demo import ustawienia_demo
+    from argus.wiedza.embeddingi import EmbedderHash
+
+    _, _, graf = zindeksuj_swiat(ustawienia_demo(), tmp_path / "i.sqlite", EmbedderHash())
+    r = _klient_z_grafem(graf).get("/api/graf")
+
+    assert r.status_code == 200
+    dane = r.json()
+    assert len(dane["byty"]) > 0 and len(dane["relacje"]) > 0
+    assert set(dane["byty"][0]) == {"id", "nazwa", "rodzaj", "obszar", "waga"}
+    assert set(dane["relacje"][0]) == {"od", "do", "rodzaj", "waga"}
+    assert dane["statystyki"]["byty"] == len(dane["byty"])
+    assert dane["statystyki"]["relacje"] == len(dane["relacje"])
+
+
+def test_api_graf_bez_grafu():
+    r = _klient().get("/api/graf")
+
+    assert r.status_code == 200
+    assert r.json() == {"byty": [], "relacje": [],
+                        "statystyki": {"byty": 0, "relacje": 0, "pominiete_byty": 0}}
+
+
+def test_api_graf_obce_pochodzenie():
+    r = _klient().get("/api/graf", headers={"Sec-Fetch-Site": "cross-site"})
+    assert r.status_code == 403

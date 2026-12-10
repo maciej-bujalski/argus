@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from argus.graf.model import Graf
 from argus.mozg import Mozg
 from argus.rozmowa import Rozmowa
 from argus.swiat import Swiat
@@ -47,6 +48,7 @@ def utworz_aplikacje(
     swiat: Swiat,
     frontend: Path | None = None,
     wyszukiwarka: Wyszukiwarka | None = None,
+    graf: Graf | None = None,
 ) -> FastAPI:
     app = FastAPI(title="A.R.G.U.S")
     # Ochrona przed DNS rebindingiem: obca nazwa w nagłówku Host dostaje 400
@@ -73,6 +75,10 @@ def utworz_aplikacje(
     @app.get("/api/swiat")
     def dane_swiata():
         return swiat.do_json()
+
+    @app.get("/api/graf")
+    def dane_grafu():
+        return (graf or Graf((), ())).do_json()
 
     @app.get("/api/zrodlo")
     def zrodlo(sciezka: str):

@@ -276,7 +276,8 @@ def main(argv: list[str] | None = None) -> None:
     # Domyślnie tylko localhost: asystent zna dane osobiste. Sieć domowa tylko na życzenie i z kluczem.
     # Krótki limit zamykania: otwarte WebSockety nie mogą blokować Ctrl+C.
     host = "0.0.0.0" if dostep else "127.0.0.1"
-    uvicorn.run(app, host=host, port=args.port, timeout_graceful_shutdown=2)
+    # W sieci domowej bez logu zapytań: pierwsza linia zawierałaby ?klucz=
+    uvicorn.run(app, host=host, port=args.port, timeout_graceful_shutdown=2, access_log=dostep is None)
 
 
 def przygotuj_dostep(args: argparse.Namespace, jest_frontend: bool) -> DostepDomowy:
@@ -288,6 +289,7 @@ def przygotuj_dostep(args: argparse.Namespace, jest_frontend: bool) -> DostepDom
     print(f"  http://{adres or '<adres-IP-tego-komputera>'}:{args.port}/?klucz={klucz}")
     print("  Połączenie w sieci domowej nie jest szyfrowane; mikrofon w przeglądarce telefonu działa tylko przez HTTPS, "
           "więc tam pytania się wpisuje.")
+    print("  Żeby unieważnić klucz, usuń ~/.argus/klucz_dostepu i uruchom ARGUS-a ponownie.")
     if not jest_frontend:
         print("Ostrzeżenie: brak zbudowanego HUD-a (frontend/dist). Zbuduj go: cd frontend && npm run build")
     return DostepDomowy(hosty=hosty, klucz=klucz)

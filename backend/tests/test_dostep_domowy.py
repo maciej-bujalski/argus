@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from argus.demo import generuj_swiat_demo
-from argus.dostep import COOKIE, DostepDomowy, klucz_dostepu
+from argus.dostep import COOKIE, DostepDomowy, klucz_dostepu, wartosc_ciasteczka
 from argus.mozg import MozgAtrapa
 from argus.serwer import utworz_aplikacje
 
@@ -56,7 +56,7 @@ def test_websocket_z_telefonu_wymaga_ciasteczka():
             pass
     assert blad.value.code == 1008
 
-    klient.cookies.set(COOKIE, KLUCZ)
+    klient.cookies.set(COOKIE, wartosc_ciasteczka(KLUCZ))
     with klient.websocket_connect(f"ws://{ADRES}:8765/ws", headers={"Origin": f"http://{ADRES}:8765"}) as ws:
         assert ws.receive_json() == {"typ": "stan", "stan": "czuwanie"}
 
@@ -72,7 +72,7 @@ def test_obcy_host_nadal_odrzucony():
 
 def test_obca_strona_nie_rozmawia_przez_websocket_nawet_z_ciasteczkiem():
     klient = telefon()
-    klient.cookies.set(COOKIE, KLUCZ)
+    klient.cookies.set(COOKIE, wartosc_ciasteczka(KLUCZ))
     with pytest.raises(WebSocketDisconnect):
         with klient.websocket_connect(f"ws://{ADRES}:8765/ws", headers={"Origin": "https://zla-strona.example"}):
             pass
@@ -88,4 +88,29 @@ def test_klucz_dostepu_tworzony_raz_i_tylko_dla_wlasciciela(tmp_path):
     pierwszy = klucz_dostepu(plik)
     assert len(pierwszy) >= 30
     assert klucz_dostepu(plik) == pierwszy
+    assert stat.S_IMODE(plik.stat().st_mode) == 0o600
+
+
+def test_ciasteczko_nie_zawiera_samego_klucza():
+    r = telefon().get(f"/?klucz={KLUCZ}", follow_redirects=False)
+    assert KLUCZ not in r.headers["set-cookie"]
+    assert wartosc_ciasteczka(KLUCZ) in r.headers["set-cookie"]
+
+
+def test_sam_klucz_w_ciasteczku_nie_wpuszcza():
+    klient = telefon()
+    klient.cookies.set(COOKIE, KLUCZ)
+    assert klient.get("/api/swiat").status_code == 401
+
+
+def test_przekierowanie_po_kluczu_nie_wychodzi_na_obcy_adres():
+    r = telefon().get(f"/%2Fzla-strona.example/?klucz={KLUCZ}", follow_redirects=False)  # ścieżka "//zla-strona.example/"
+    assert r.headers["location"] == "/zla-strona.example/"
+
+
+def test_istniejacy_plik_klucza_dostaje_prawa_tylko_dla_wlasciciela(tmp_path):
+    plik = tmp_path / "klucz_dostepu"
+    plik.write_text("x" * 40)
+    plik.chmod(0o644)
+    assert klucz_dostepu(plik) == "x" * 40
     assert stat.S_IMODE(plik.stat().st_mode) == 0o600

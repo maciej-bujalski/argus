@@ -437,6 +437,7 @@ def test_siec_domowa_slucha_w_sieci_z_kluczem(monkeypatch, tmp_path, capsys):
 
     (_, kw), = wywolania
     assert kw["host"] == "0.0.0.0"
+    assert kw["access_log"] is False  # log zapytań zawierałby ?klucz=
     dostep = utworzone["dostep"]
     assert "192.168.1.20" in dostep.hosty
     assert dostep.klucz == (tmp_path / "klucz_dostepu").read_text()

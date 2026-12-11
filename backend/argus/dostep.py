@@ -5,6 +5,7 @@ urządzenia muszą znać klucz dostępu: raz otwierają adres z ?klucz=..., dost
 i dalej działają bez klucza w adresie. Ten komputer (127.0.0.1) klucza nie potrzebuje.
 """
 
+import hashlib
 import hmac
 import os
 import secrets
@@ -27,6 +28,7 @@ def klucz_dostepu(plik: Path) -> str:
     try:
         zapisany = plik.read_text(encoding="utf-8").strip()
         if len(zapisany) >= 30:
+            os.chmod(plik, 0o600)  # plik mógł powstać ręcznie z szerszymi prawami
             return zapisany
     except OSError:
         pass
@@ -41,6 +43,15 @@ def klucz_dostepu(plik: Path) -> str:
 
 def klucz_poprawny(podany: str | None, dostep: DostepDomowy) -> bool:
     return bool(podany) and hmac.compare_digest(podany.encode(), dostep.klucz.encode())
+
+
+def wartosc_ciasteczka(klucz: str) -> str:
+    """Ciasteczko to skrót HMAC z klucza, a nie sam klucz: podejrzane ciasteczko nie zdradza adresu z kluczem."""
+    return hmac.new(klucz.encode(), b"argus-ciasteczko", hashlib.sha256).hexdigest()
+
+
+def ciasteczko_poprawne(podane: str | None, dostep: DostepDomowy) -> bool:
+    return bool(podane) and hmac.compare_digest(podane.encode(), wartosc_ciasteczka(dostep.klucz).encode())
 
 
 def z_tego_komputera(adres: str | None) -> bool:

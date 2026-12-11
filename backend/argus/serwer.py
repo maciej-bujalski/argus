@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from argus.dostep import COOKIE, DostepDomowy, klucz_poprawny, z_tego_komputera
+from argus.dostep import COOKIE, DostepDomowy, ciasteczko_poprawne, klucz_poprawny, wartosc_ciasteczka, z_tego_komputera
 from argus.graf.model import Graf
 from argus.mozg import Mozg
 from argus.rozmowa import Rozmowa
@@ -61,7 +61,7 @@ def utworz_aplikacje(
     hosty_domowe = dostep.hosty if dostep else ()
 
     def wpuszczony(adres: str | None, ciasteczko: str | None) -> bool:
-        return dostep is None or z_tego_komputera(adres) or klucz_poprawny(ciasteczko, dostep)
+        return dostep is None or z_tego_komputera(adres) or ciasteczko_poprawne(ciasteczko, dostep)
 
     @app.middleware("http")
     async def klucz_dla_innych_urzadzen(request: Request, call_next):
@@ -73,8 +73,9 @@ def utworz_aplikacje(
         if podany is not None:
             if not klucz_poprawny(podany, dostep):
                 return PlainTextResponse("Zły klucz dostępu.", status_code=401)
-            odpowiedz = RedirectResponse(request.url.path, status_code=303)
-            odpowiedz.set_cookie(COOKIE, dostep.klucz, max_age=30 * 24 * 3600, httponly=True, samesite="strict")
+            # "/" + bez wiodących ukośników: ścieżka "//obcy.example/" nie może dać przekierowania na obcy adres
+            odpowiedz = RedirectResponse("/" + request.url.path.lstrip("/"), status_code=303)
+            odpowiedz.set_cookie(COOKIE, wartosc_ciasteczka(dostep.klucz), max_age=30 * 24 * 3600, httponly=True, samesite="strict")
             return odpowiedz
         if not wpuszczony(adres, request.cookies.get(COOKIE)):
             return PlainTextResponse(

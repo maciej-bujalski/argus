@@ -1,0 +1,53 @@
+name: Testy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - run: uv run pytest -q
+
+  frontend:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx vitest run
+      - run: npm run build
+
+  # obraz serwera na ARM, jak darmowa maszyna Oracle (Ampere A1); tylko budowa, bez publikowania
+  obraz:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f deploy/Dockerfile -t argus:ci .
+      - name: Obraz startuje i odmawia bez loginu Tailscale
+        run: |
+          mkdir -p dane
+          printf '[chmura]\nadres = "argus.twoj-tailnet.ts.net"\ndozwoleni = ["ty@example.com"]\n' > dane/ustawienia.toml
+          docker run -d --name argus --network host -v "$PWD/dane:/dane" -u "$(id -u):$(id -g)" \
+            argus:ci /app/backend/.venv/bin/argus --chmura --katalog /dane --embedder hash --rozpoznawanie przegladarka
+          for i in $(seq 1 60); do curl -fs http://127.0.0.1:8765/api/zdrowie && break; sleep 2; done
+          H="Host: argus.twoj-tailnet.ts.net"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "$H" http://127.0.0.1:8765/)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "$H" -H 'Tailscale-User-Login: ty@example.com' http://127.0.0.1:8765/)" = 200
+      - if: always()
+        run: docker logs argus || true

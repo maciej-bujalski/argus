@@ -464,6 +464,7 @@ nav button[data-etap]:hover::after { content: attr(data-etap); position: absolut
   .mozgi button { padding: 6px 10px; } /* większy cel dla palca */
   .wejscie { padding: 6px 14px; gap: 8px; }
   .wejscie input { min-width: 0; font-size: 16px; } /* 16 px: iOS nie powiększa strony przy pisaniu */
+  .szukaj-sieci input { font-size: 16px; }
   .skrot { display: none; }
   .wyslij { padding: 9px 12px; letter-spacing: 0.14em; }
   .siec { height: 58vh; min-height: 320px; }

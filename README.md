@@ -97,7 +97,17 @@ uv run python -m argus.eksport --demo   # syntetyczne dane demo -> powerbi/dane
 Tabele, relacje, miary DAX i strony raportu opisuje [powerbi/README.md](powerbi/README.md). W repo są tylko
 syntetyczne dane demo.
 
-Czego jeszcze nie ma: lokalnego głosu i widoku Miasto.
+## Co jest w etapie 7
+
+Widok **Miasto**: świat wiedzy jako miasto 3D (three.js przez react-three-fiber). Dzielnica to obszar
+(projekty, wiedza, kariera), budynek to dokument, a wysokość rośnie logarytmicznie z liczbą fragmentów.
+Dokumenty z jednego folderu stoją obok siebie. W środku stoi wieża ARGUS-a, a na skraju antena
+„internet”. Źródła ostatniej odpowiedzi świecą na czerwono. Gdy agent czyta dokument albo sięga do
+internetu, z wieży leci tam dron: czerwony w trakcie kroku, przerywana linia po nim. Kliknięcie
+budynku pokazuje dokument w podglądzie. Układ liczy czysta funkcja `ukladMiasta` (testy: brak nakładania,
+budynki w swojej dzielnicy, powtarzalność).
+
+Czego jeszcze nie ma: lokalnego głosu (etap 5).
 
 ## Pamięć wiedzy
 
@@ -412,6 +422,7 @@ frontend/src/
   polaczenie.ts WebSocket, ponowne łączenie, reduktor zdarzeń
   glos.ts       rozpoznawanie i synteza mowy
   hud/Zrodla.tsx panel źródeł odpowiedzi i podgląd dokumentu
+  miasto/       widok Miasto: uklad.ts (dzielnice, budynki, cele dronów), Miasto.tsx (scena 3D, panel opisu)
   dane/Dane.tsx widok Dane: kafle KPI i wykresy SVG z /api/metryki
   live/Live.tsx widok Live: oś kroków agenta, prośba o zgodę, panel narzędzi
   siec/         widok Sieć (Sigma): graf.ts (logika), Siec.tsx (płótno), Panele.tsx (filtry, wybrany byt)
@@ -458,6 +469,6 @@ odpowiedzi), `zadanie` (`tekst`: zadanie dla agenta), `zgoda` (`id`, `decyzja`: 
 4. **Agent i Live** (gotowe): narzędzia, bramka zgód, dziennik audytu, widok Live.
 5. **Głos lokalny:** rozpoznawanie, słowo budzące i głos bez chmury.
 6. **Dane** (gotowe): metryki użycia, widok Dane, eksport do Power BI.
-7. **Miasto:** widok 3D generowany z danych.
+7. **Miasto** (gotowe): widok 3D generowany z grafu wiedzy, drony agenta.
 8. **Mózg lokalny:** Ollama jako pełnoprawna alternatywa dla Claude (podstawa jest: `--mozg ollama`).
 9. **Wydanie 1.0:** aplikacja desktopowa i pełna dokumentacja.

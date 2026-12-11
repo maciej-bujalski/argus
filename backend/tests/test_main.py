@@ -529,3 +529,65 @@ def test_https_bez_sieci_domowej_to_blad(monkeypatch, tmp_path):
     _podmien_uvicorn(monkeypatch)
     with pytest.raises(SystemExit):
         glowny.main(_hash(tmp_path, "--https"))
+
+
+USTAWIENIA_CHMURY = '[chmura]\nadres = "argus.twoj-tailnet.ts.net"\ndozwoleni = ["ty@example.com"]\n'
+
+
+def _chmura(tmp_path, ustawienia: str | None = USTAWIENIA_CHMURY, *reszta):
+    if ustawienia is not None:
+        (tmp_path / "ustawienia.toml").write_text(ustawienia, encoding="utf-8")
+    return ["--chmura", "--embedder", "hash", "--katalog", str(tmp_path), *reszta]
+
+
+def test_chmura_bez_ustawien_konczy_sie_bledem(monkeypatch, tmp_path, capsys):
+    _podmien_uvicorn(monkeypatch)
+    with pytest.raises(SystemExit) as wyjscie:
+        glowny.main(_chmura(tmp_path, None))
+    assert wyjscie.value.code == 2
+    assert "[chmura]" in capsys.readouterr().out
+
+
+def test_chmura_bez_dozwolonych_konczy_sie_bledem(monkeypatch, tmp_path, capsys):
+    _podmien_uvicorn(monkeypatch)
+    with pytest.raises(SystemExit) as wyjscie:
+        glowny.main(_chmura(tmp_path, '[chmura]\nadres = "argus.x.ts.net"\ndozwoleni = []\n'))
+    assert wyjscie.value.code == 2
+    assert "dozwoleni" in capsys.readouterr().out
+
+
+def test_chmura_i_siec_domowa_wykluczaja_sie(monkeypatch, tmp_path):
+    _podmien_uvicorn(monkeypatch)
+    with pytest.raises(SystemExit) as wyjscie:
+        glowny.main(_chmura(tmp_path, USTAWIENIA_CHMURY, "--siec-domowa"))
+    assert wyjscie.value.code == 2
+
+
+def test_chmura_wylacza_demo_i_slucha_na_petli(monkeypatch, tmp_path):
+    wywolania = _podmien_uvicorn(monkeypatch)
+    utworzone = {}
+    prawdziwe = glowny.utworz_aplikacje
+    monkeypatch.setattr(glowny, "utworz_aplikacje", lambda *a, **kw: utworzone.update(kw) or prawdziwe(*a, **kw))
+    glowny.main(_chmura(tmp_path))
+
+    (_, kw), = wywolania
+    assert kw["host"] == "127.0.0.1"
+    assert kw["access_log"] is False
+    assert utworzone["dostep"] is None
+    chmura = utworzone["chmura"]
+    assert chmura.hosty == ("argus.twoj-tailnet.ts.net",)
+    assert chmura.dozwoleni == frozenset({"ty@example.com"})
+    assert not list(tmp_path.glob("indeks-demo-*"))  # bez świata Ady
+    assert list(tmp_path.glob("indeks-*.sqlite"))
+
+
+def test_chmura_domyslny_mozg_router_a_bielik_i_claude_niedostepne(tmp_path):
+    (tmp_path / "mozg.json").write_text('{"mozg": "ollama"}')  # wybór przeniesiony z Maca
+    wybor = glowny.zbuduj_wybor(parsuj_argumenty(["--chmura", "--katalog", str(tmp_path)]), glowny.generuj_swiat_demo())
+    assert wybor.aktualny == "router"
+    assert "chmurze" in wybor.powod_niedostepnosci("ollama")
+    assert "chmurze" in wybor.powod_niedostepnosci("claude")
+
+    swiezy = tmp_path / "nowy"
+    wybor = glowny.zbuduj_wybor(parsuj_argumenty(["--chmura", "--katalog", str(swiezy)]), glowny.generuj_swiat_demo())
+    assert wybor.aktualny == "router"

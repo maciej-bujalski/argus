@@ -14,6 +14,7 @@ from pathlib import Path
 from argus.agent.audyt import Audyt
 from argus.metryki import Metryki
 from argus.agent.narzedzia import zbuduj_narzedzia
+from argus.chmura import DostepChmury
 from argus.dostep import DostepDomowy, adres_w_sieci, klucz_dostepu
 from argus.tls import przygotuj_certyfikaty
 from argus.demo import generuj_swiat_demo, ustawienia_demo
@@ -79,6 +80,12 @@ def parsuj_argumenty(argv: list[str] | None = None) -> argparse.Namespace:
         "na telefonie działa wtedy mikrofon i instalacja jako aplikacja",
     )
     parser.add_argument(
+        "--chmura",
+        action="store_true",
+        help="serwer w chmurze za `tailscale serve`: bez demo, mózg Darmowe, wpuszcza tylko loginy "
+        "Tailscale z sekcji [chmura] w ustawienia.toml",
+    )
+    parser.add_argument(
         "--embedder",
         choices=["hash", "st"],
         default="st",
@@ -90,7 +97,10 @@ def parsuj_argumenty(argv: list[str] | None = None) -> argparse.Namespace:
         default=Path.home() / ".argus",
         help="gdzie leżą ustawienia.toml i indeksy (domyślnie ~/.argus)",
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.chmura:
+        args.demo = False  # na serwerze tylko mój świat
+    return args
 
 
 def skroc_sciezke(sciezka: Path) -> str:
@@ -133,10 +143,16 @@ def zbuduj_wybor(args: argparse.Namespace, swiat: Swiat) -> WyborMozgu:
         "ollama": lambda: sprawdz_ollame(ADRES_OLLAMY, model_ollamy),
         "claude": sprawdz_claude,
     }
+    if args.chmura:
+        # Bielik potrzebuje mocnej karty, a Claude zalogowanego CLI: na darmowym serwerze ich nie ma
+        sprawdz["ollama"] = sprawdz["claude"] = lambda: "Niedostępny na serwerze w chmurze (działa na Macu)"
     plik = args.katalog / "mozg.json"
     if args.mozg:
         return WyborMozgu(tworcy, args.mozg, plik, sprawdz)
-    return WyborMozgu.z_pliku(tworcy, plik, "lokalny", sprawdz=sprawdz)
+    wybor = WyborMozgu.z_pliku(tworcy, plik, "router" if args.chmura else "lokalny", sprawdz=sprawdz)
+    if args.chmura and wybor.powod_niedostepnosci(wybor.aktualny) and wybor.aktualny != "router":
+        wybor.aktualny = "router"  # zapisany wybór (np. Bielik) nie działa na serwerze
+    return wybor
 
 
 def zbuduj_fabryke(args: argparse.Namespace, swiat: Swiat) -> Callable[[], Mozg]:
@@ -290,13 +306,17 @@ def main(argv: list[str] | None = None) -> None:
     if args.https and not args.siec_domowa:
         print("--https działa razem z --siec-domowa (ten komputer łączy się z ARGUS-em bez szyfrowania, lokalnie).")
         raise SystemExit(2)
+    if args.chmura and args.siec_domowa:
+        print("--chmura i --siec-domowa wykluczają się (w chmurze dostęp daje Tailscale).")
+        raise SystemExit(2)
+    chmura = przygotuj_chmure(args) if args.chmura else None
     swiat, wyszukiwarka, graf = przygotuj_swiat(args)
     frontend = DIST if DIST.is_dir() else None
     wybor = zbuduj_wybor(args, swiat)
     dostep = przygotuj_dostep(args, frontend is not None) if args.siec_domowa else None
     rozpoznawacz = przygotuj_rozpoznawanie(args.rozpoznawanie)
     app = utworz_aplikacje(
-        wybor.utworz, swiat, frontend, wyszukiwarka, graf, wybor_mozgu=wybor, dostep=dostep,
+        wybor.utworz, swiat, frontend, wyszukiwarka, graf, wybor_mozgu=wybor, dostep=dostep, chmura=chmura,
         # Agent: notatki zapisuje tylko w ~/.argus/workspace, każde wywołanie narzędzia trafia do audytu
         narzedzia_agenta=lambda: zbuduj_narzedzia(wyszukiwarka, args.katalog / "workspace"),
         audyt=Audyt(args.katalog / "audyt.jsonl"),
@@ -307,12 +327,13 @@ def main(argv: list[str] | None = None) -> None:
     # Domyślnie tylko localhost: asystent zna dane osobiste. Sieć domowa tylko na życzenie i z kluczem.
     # Krótki limit zamykania: otwarte WebSockety nie mogą blokować Ctrl+C.
     host = "0.0.0.0" if dostep else "127.0.0.1"
-    # W sieci domowej bez logu zapytań: pierwsza linia zawierałaby ?klucz=
     tls = {}
     if dostep and dostep.certyfikat_urzedu:
         katalog = dostep.certyfikat_urzedu.parent
         tls = {"ssl_certfile": str(katalog / "serwer.pem"), "ssl_keyfile": str(katalog / "serwer.key")}
-    uvicorn.run(app, host=host, port=args.port, timeout_graceful_shutdown=2, access_log=dostep is None, **tls)
+    # Bez logu zapytań w sieci domowej (pierwsza linia zawierałaby ?klucz=) i w chmurze (ścieżki źródeł w logach serwera)
+    access_log = dostep is None and chmura is None
+    uvicorn.run(app, host=host, port=args.port, timeout_graceful_shutdown=2, access_log=access_log, **tls)
 
 
 def przygotuj_rozpoznawanie(tryb: str) -> RozpoznawaczWhisper | None:
@@ -328,6 +349,25 @@ def przygotuj_rozpoznawanie(tryb: str) -> RozpoznawaczWhisper | None:
     # model ładuje się w tle, żeby start serwera nie czekał (przy pierwszym razie także pobiera ~0,5 GB)
     threading.Thread(target=rozpoznawacz.rozgrzej, daemon=True).start()
     return rozpoznawacz
+
+
+def przygotuj_chmure(args: argparse.Namespace) -> DostepChmury:
+    """Dostęp w trybie chmury z sekcji [chmura]; bez listy loginów serwer nie wystartuje."""
+    plik = args.katalog / "ustawienia.toml"
+    try:
+        ustawienia = wczytaj_ustawienia(plik)
+    except (ValueError, tomllib.TOMLDecodeError, OSError) as blad:
+        print(f"Błąd w pliku ustawień {plik}: {blad}")
+        raise SystemExit(2) from None
+    if ustawienia.chmura is None:
+        print(f"Tryb chmury potrzebuje sekcji [chmura] w {plik} (adres w tailnecie i lista dozwoleni).")
+        raise SystemExit(2)
+    if not ustawienia.chmura.dozwoleni:
+        print(f"Pusta lista dozwoleni w [chmura] ({plik}): nikt nie mógłby wejść. Dodaj swój login Tailscale.")
+        raise SystemExit(2)
+    print(f"Chmura: ARGUS za tailscale serve, adres https://{ustawienia.chmura.adres}, "
+          f"dozwolone loginy: {len(ustawienia.chmura.dozwoleni)}.")
+    return DostepChmury(hosty=(ustawienia.chmura.adres,), dozwoleni=frozenset(ustawienia.chmura.dozwoleni))
 
 
 def przygotuj_dostep(args: argparse.Namespace, jest_frontend: bool) -> DostepDomowy:

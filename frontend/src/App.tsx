@@ -82,11 +82,14 @@ export default function App() {
   const glosLokalny = useRozpoznawanieLokalne({ naTekst, wlaczone: whisper })
   // Whisper na tym komputerze, gdy serwer go ma; inaczej rozpoznawanie w Chrome (w chmurze Google)
   const glos = whisper && glosLokalny.dostepne ? glosLokalny : glosPrzegladarki
+  // Do odpowiedzi /api/glos nie wiemy, czy będzie Whisper: mikrofon czeka, żeby nie zacząć przez chmurę Google
+  const glosGotowy = trybGlosu.gotowy
+  const sluchajRaz = glosGotowy ? glos.sluchajRaz : () => {}
   const syntezaOk = syntezaDostepna()
   const czasBladu = useMemo(() => godzina(), [glos.blad]) // eslint-disable-line react-hooks/exhaustive-deps
   const lokalne = [
     ...(glos.blad ? [{ czas: czasBladu, tekst: glos.blad, rodzaj: 'akcent' as const }] : []),
-    ...(glos.dostepne ? [] : [{ czas: czasBladu, tekst: 'Rozpoznawanie mowy niedostępne, użyj Chrome', rodzaj: 'akcent' as const }]),
+    ...(glos.dostepne || !glosGotowy ? [] : [{ czas: czasBladu, tekst: 'Rozpoznawanie mowy niedostępne, użyj Chrome', rodzaj: 'akcent' as const }]),
   ]
   // wpisy lokalne na początku, żeby nie wypadały z listy, gdy serwer ma już komplet wpisów
   const dziennik = [...lokalne, ...p.dziennik].slice(0, MAX_WPISOW)
@@ -108,8 +111,8 @@ export default function App() {
   }, [wymiany])
 
   // Spacja = jednorazowe nasłuchiwanie (poza polami tekstowymi i przyciskami)
-  const razRef = useRef(glos.sluchajRaz)
-  razRef.current = glos.sluchajRaz
+  const razRef = useRef(sluchajRaz)
+  razRef.current = sluchajRaz
   useEffect(() => {
     const klawisz = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || e.repeat) return
@@ -260,7 +263,7 @@ export default function App() {
             type="button"
             className={`nasluch ${glos.nasluch ? 'wl' : ''}`}
             onClick={glos.przelaczNasluch}
-            disabled={!glos.dostepne}
+            disabled={!glos.dostepne || !glosGotowy}
             title={glos.dostepne ? undefined : 'Użyj Chrome'}
             aria-pressed={glos.nasluch}
           >
@@ -357,8 +360,8 @@ export default function App() {
             type="button"
             className={`mik ${glos.slucha ? 'slucha' : ''}`}
             aria-label="Mów"
-            onClick={glos.sluchajRaz}
-            disabled={!glos.dostepne}
+            onClick={sluchajRaz}
+            disabled={!glos.dostepne || !glosGotowy}
             title={glos.dostepne ? (glos === glosLokalny ? 'Mów (spacja) · Whisper na tym komputerze' : 'Mów (spacja)') : 'Użyj Chrome'}
           >
             <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>

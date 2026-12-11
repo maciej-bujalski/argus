@@ -77,3 +77,12 @@ describe('decyzjaPoTekscie', () => {
     expect(decyzjaPoTekscie('', { raz: true, czeka: true })).toEqual({ polecenie: null, czeka: true })
   })
 })
+
+describe('DetektorMowy.przerwij', () => {
+  it('porzuca zaczętą wypowiedź bez zdarzenia końca', () => {
+    const d = new DetektorMowy()
+    expect(d.ramka(0.1, 0)).toBe('start')
+    d.przerwij()
+    expect(d.ramka(0.001, 2000)).toBeNull()
+  })
+})

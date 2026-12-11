@@ -6,7 +6,7 @@ import { wyodrebnijPolecenie } from './glos'
 
 export const CZESTOTLIWOSC = 16000
 const RAMKA = 4096 // próbek na ramkę z mikrofonu (~85 ms przy 48 kHz)
-const CZEKAJ_NA_MOWE_MS = 8000 // tryb jednorazowy: tyle czekamy, aż ktoś zacznie mówić
+export const CZEKAJ_NA_MOWE_MS = 8000 // tyle czekamy, aż ktoś zacznie mówić (jednorazowo albo po samym „Argus”)
 
 export function rms(probki: Float32Array): number {
   if (probki.length === 0) return 0
@@ -43,6 +43,11 @@ export class DetektorMowy {
 
   get prog(): number {
     return Math.max(0.012, this.szum * 3)
+  }
+
+  /** Porzuca zaczętą wypowiedź (np. gdy ARGUS zaczął mówić); poziom szumu zostaje. */
+  przerwij(): void {
+    this.poczatek = null
   }
 
   ramka(glosnosc: number, czasMs: number): ZdarzenieMowy {
@@ -86,6 +91,7 @@ async function wyslijDoWhispera(probki: Float32Array): Promise<string> {
 }
 
 type Opcje = { naTekst(t: string): void; wlaczone: boolean }
+type Sprzet = { strumien: MediaStream; kontekst: AudioContext; wezel: ScriptProcessorNode }
 
 export function useRozpoznawanieLokalne({ naTekst, wlaczone }: Opcje) {
   const dostepne = wlaczone && typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
@@ -95,70 +101,120 @@ export function useRozpoznawanieLokalne({ naTekst, wlaczone }: Opcje) {
   const [blad, setBlad] = useState<string | null>(null)
   const naTekstRef = useRef(naTekst)
   naTekstRef.current = naTekst
-  const stan = useRef({ raz: false, czeka: false, nasluch: false })
-  const sprzet = useRef<{ strumien: MediaStream; kontekst: AudioContext; wezel: ScriptProcessorNode } | null>(null)
+  // raz: jednorazowe słuchanie (spacja), czeka: było samo „Argus”, czekamy na polecenie od czekaOd,
+  // wynik: nagranie poszło do Whispera, w tym czasie nie zbieramy nowego
+  const stan = useRef({ raz: false, czeka: false, czekaOd: 0, nasluch: false, wynik: false })
+  const sprzet = useRef<Sprzet | null>(null)
+  // Każde otwarcie mikrofonu dostaje numer; wyłączenie go podbija. Zgoda na mikrofon przychodzi asynchronicznie,
+  // więc gdy w międzyczasie ktoś wyłączył (albo włączył drugi raz), spóźniony strumień od razu zamykamy.
+  const pokolenie = useRef(0)
+  const otwiera = useRef(false)
 
   const wylacz = useCallback(() => {
+    pokolenie.current++
+    otwiera.current = false
     const s = sprzet.current
     sprzet.current = null
+    setSlucha(false)
     if (!s) return
+    s.wezel.onaudioprocess = null
     s.wezel.disconnect()
     s.strumien.getTracks().forEach((t) => t.stop())
-    void s.kontekst.close()
-    setSlucha(false)
+    s.kontekst.close().catch(() => {})
   }, [])
 
-  const obsluz = useCallback((tekst: string) => {
-    const d = decyzjaPoTekscie(tekst, stan.current)
-    stan.current.czeka = d.czeka
-    if (d.polecenie) naTekstRef.current(d.polecenie)
-  }, [])
+  const zakonczNasluch = useCallback((komunikat: string | null) => {
+    stan.current = { raz: false, czeka: false, czekaOd: 0, nasluch: false, wynik: false }
+    setNasluch(false)
+    wylacz()
+    if (komunikat) setBlad(komunikat)
+  }, [wylacz])
 
   const wlacz = useCallback(async () => {
-    if (sprzet.current) return
+    if (sprzet.current || otwiera.current) return
+    otwiera.current = true
+    const moje = ++pokolenie.current
+    let strumien: MediaStream
     try {
-      const strumien = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } })
-      const kontekst = new AudioContext()
-      const zrodlo = kontekst.createMediaStreamSource(strumien)
-      const wezel = kontekst.createScriptProcessor(RAMKA, 1, 1)
-      const detektor = new DetektorMowy()
-      let kawalki: Float32Array[] = []
-      const start = performance.now()
-      wezel.onaudioprocess = (e) => {
-        // ARGUS mówi: nie słuchamy samego siebie
-        if (typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking) return
-        const ramka = new Float32Array(e.inputBuffer.getChannelData(0))
-        const teraz = performance.now()
-        const zd = detektor.ramka(rms(ramka), teraz)
-        if (zd === 'start') kawalki = []
-        if (zd === 'start' || (kawalki.length && zd === null)) kawalki.push(ramka)
-        if (zd === 'odrzuc') kawalki = []
-        if (zd === 'koniec') {
-          const calosc = new Float32Array(kawalki.reduce((n, k) => n + k.length, 0))
-          let o = 0
-          for (const k of kawalki) { calosc.set(k, o); o += k.length }
-          kawalki = []
-          const raz = stan.current.raz && !stan.current.czeka
-          if (raz && !stan.current.nasluch) wylacz() // jednorazowo: mikrofon gaśnie od razu
-          wyslijDoWhispera(przeprobkuj(calosc, kontekst.sampleRate))
-            .then((t) => { obsluz(t); if (!stan.current.czeka) stan.current.raz = false })
-            .catch(() => setBlad('Lokalne rozpoznawanie mowy nie odpowiada'))
-        }
-        if (stan.current.raz && !stan.current.nasluch && kawalki.length === 0 && teraz - start > CZEKAJ_NA_MOWE_MS) {
-          stan.current.raz = false
-          wylacz()
-        }
-      }
-      zrodlo.connect(wezel)
-      wezel.connect(kontekst.destination)
-      sprzet.current = { strumien, kontekst, wezel }
-      setSlucha(true)
+      strumien = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } })
     } catch {
-      stan.current = { raz: false, czeka: false, nasluch: false }
-      setNasluch(false)
-      setBlad('Brak dostępu do mikrofonu')
+      if (moje === pokolenie.current) zakonczNasluch('Brak dostępu do mikrofonu')
+      return
     }
-  }, [obsluz, wylacz])
+    if (moje !== pokolenie.current) {
+      strumien.getTracks().forEach((t) => t.stop()) // wyłączono, zanim przyszła zgoda
+      return
+    }
+    otwiera.current = false
+    const kontekst = new AudioContext()
+    void kontekst.resume?.().catch(() => {}) // Safari tworzy kontekst wstrzymany
+    const zrodlo = kontekst.createMediaStreamSource(strumien)
+    const wezel = kontekst.createScriptProcessor(RAMKA, 1, 1)
+    const detektor = new DetektorMowy()
+    let kawalki: Float32Array[] = []
+    let start = performance.now()
+    const jednorazowo = () => stan.current.raz && !stan.current.nasluch
+
+    const poWyniku = (tekst: string) => {
+      if (moje !== pokolenie.current) return
+      stan.current.wynik = false
+      const d = decyzjaPoTekscie(tekst, stan.current)
+      if (d.czeka && !stan.current.czeka) stan.current.czekaOd = performance.now()
+      stan.current.czeka = d.czeka
+      if (d.polecenie) naTekstRef.current(d.polecenie)
+      if (!jednorazowo()) return
+      if (d.czeka) start = performance.now() // samo „Argus”: słuchamy dalej na polecenie
+      else { stan.current.raz = false; wylacz() }
+    }
+
+    wezel.onaudioprocess = (e) => {
+      const teraz = performance.now()
+      // ARGUS mówi albo czekamy na Whispera: nie zbieramy dźwięku i porzucamy zaczętą wypowiedź
+      if ((typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking) || stan.current.wynik) {
+        kawalki = []
+        detektor.przerwij()
+        start = teraz
+        return
+      }
+      const ramka = new Float32Array(e.inputBuffer.getChannelData(0))
+      const zd = detektor.ramka(rms(ramka), teraz)
+      if (zd === 'start') kawalki = []
+      if (zd === 'start' || (kawalki.length && zd === null)) kawalki.push(ramka)
+      if (zd === 'odrzuc') kawalki = []
+      if (zd === 'koniec') {
+        const calosc = new Float32Array(kawalki.reduce((n, k) => n + k.length, 0))
+        let o = 0
+        for (const k of kawalki) { calosc.set(k, o); o += k.length }
+        kawalki = []
+        stan.current.wynik = true
+        wyslijDoWhispera(przeprobkuj(calosc, kontekst.sampleRate))
+          .then(poWyniku)
+          .catch(() => {
+            if (moje !== pokolenie.current) return
+            stan.current.wynik = false
+            setBlad('Lokalne rozpoznawanie mowy nie odpowiada')
+            if (jednorazowo()) { stan.current.raz = false; wylacz() }
+          })
+        return
+      }
+      if (kawalki.length) return
+      // Nikt nie mówi: po „Argus” czekamy na polecenie ograniczony czas, jednorazowo tak samo na początek mowy
+      if (stan.current.czeka && teraz - stan.current.czekaOd > CZEKAJ_NA_MOWE_MS) stan.current.czeka = false
+      if (jednorazowo() && teraz - start > CZEKAJ_NA_MOWE_MS) {
+        stan.current.raz = false
+        stan.current.czeka = false
+        wylacz()
+      }
+    }
+    // Odłączony mikrofon (słuchawki, Bluetooth) kończy strumień: bez tego wskaźnik świeciłby dalej
+    for (const t of strumien.getAudioTracks()) {
+      t.onended = () => { if (moje === pokolenie.current) zakonczNasluch('Mikrofon został odłączony') }
+    }
+    zrodlo.connect(wezel)
+    wezel.connect(kontekst.destination)
+    sprzet.current = { strumien, kontekst, wezel }
+    setSlucha(true)
+  }, [wylacz, zakonczNasluch])
 
   const sluchajRaz = useCallback(() => {
     if (!dostepne) return
@@ -171,32 +227,32 @@ export function useRozpoznawanieLokalne({ naTekst, wlaczone }: Opcje) {
   const przelaczNasluch = useCallback(() => {
     if (!dostepne) return
     if (stan.current.nasluch) {
-      stan.current.nasluch = false
-      setNasluch(false)
-      wylacz()
+      zakonczNasluch(null)
     } else {
       stan.current.nasluch = true
       setBlad(null)
       setNasluch(true)
       void wlacz()
     }
-  }, [dostepne, wlacz, wylacz])
+  }, [dostepne, wlacz, zakonczNasluch])
 
   useEffect(() => () => wylacz(), [wylacz])
 
   return { slucha, nasluch, przelaczNasluch, sluchajRaz, dostepne, blad }
 }
 
-/** Którego rozpoznawania używa serwer (GET /api/glos). */
+/** Którego rozpoznawania używa serwer (GET /api/glos). gotowy: serwer już odpowiedział (albo nie odpowie). */
 export function useTrybGlosu(polaczony: boolean) {
-  const [tryb, setTryb] = useState<{ rozpoznawanie: string; model: string | null }>({ rozpoznawanie: 'przegladarka', model: null })
+  const [tryb, setTryb] = useState<{ rozpoznawanie: string; model: string | null; gotowy: boolean }>(
+    { rozpoznawanie: 'przegladarka', model: null, gotowy: false },
+  )
   useEffect(() => {
     if (!polaczony) return
     let zywy = true
     fetch('/api/glos')
       .then((o) => (o.ok ? o.json() : null))
-      .then((d) => { if (zywy && d) setTryb(d) })
-      .catch(() => {})
+      .catch(() => null)
+      .then((d) => { if (zywy) setTryb((t) => ({ ...t, ...(d ?? {}), gotowy: true })) })
     return () => { zywy = false }
   }, [polaczony])
   return tryb

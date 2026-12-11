@@ -45,7 +45,38 @@ pojęcia, nazwy własne) i rysuje ją w HUD. Graf powstaje lokalnie, bez żadnyc
 językowego, tylko z tekstu w indeksie. Po zadaniu pytania źródła odpowiedzi są podświetlone w sieci. Szczegóły
 w sekcji „Sieć” niżej.
 
-Czego jeszcze nie ma: narzędzi i agenta, lokalnego głosu i modelu.
+## Co jest w etapie 4
+
+Agent i widok **Live**. W zakładce Live zlecasz zadanie na kilka kroków (np. „Znajdź w moich dokumentach,
+co mam o prognozach, i zapisz krótką notatkę”). ARGUS sam wybiera narzędzia, a każdy krok widać na żywo:
+co i po co robi, z jakimi argumentami i jaki dostał wynik.
+
+| narzędzie | co robi | zgoda |
+|-----------|---------|-------|
+| `szukaj_w_dokumentach` | wyszukiwanie w pamięci wiedzy (to samo co przy pytaniach) | nie |
+| `czytaj_dokument` | cały dokument z indeksu (do 4000 znaków) | nie |
+| `szukaj_w_wikipedii` | polska Wikipedia: tytuł, wstęp, adres | nie |
+| `pobierz_strone` | publiczna strona `https://` jako tekst | nie |
+| `zapisz_notatke` | plik Markdown w `~/.argus/workspace/` (bez nadpisywania) | **tak** |
+
+Jak to działa: model w każdym kroku odpowiada jednym obiektem JSON (`narzedzie` + `argumenty` albo
+`odpowiedz`). Dzięki temu pętla działa z każdym mózgiem, który zwraca tekst: Darmowe, Bielik i Claude
+(cytaty z trybu Lokalny nie wystarczą). Wyniki narzędzi wracają do modelu ogrodzone jak fragmenty dokumentów,
+czyli jako dane, a nie polecenia. Ograniczenia: najwyżej 6 kroków, powtórzone wywołanie nie jest wykonywane
+drugi raz, zły format odpowiedzi dostaje jedną poprawkę.
+
+Bezpieczeństwo:
+- zapis pliku czeka na kliknięcie „Zezwól” w HUD-zie (bez odpowiedzi przez 2 minuty jest odmową);
+- `pobierz_strone` przyjmuje tylko `https://` do adresów publicznych: host, który rozwiązuje się na adres
+  prywatny, pętlę albo link-local (np. router, 169.254.169.254), jest odrzucany także po przekierowaniu;
+- każde użycie narzędzia trafia do `~/.argus/audyt.jsonl` (czas, zadanie, argumenty, wynik, zgoda);
+- w trybie Darmowe kroki z wynikami narzędzi idą tylko do dostawców, którzy nie uczą modeli na danych
+  (Groq) albo do Bielika.
+
+Na Bieliku zadanie z trzema odczytami i zapisem notatki trwa około 50 s; małe modele czasem wybierają
+niepotrzebny krok albo piszą notatkę częściowo z własnej wiedzy, więc oś kroków pokazuje, skąd co pochodzi.
+
+Czego jeszcze nie ma: lokalnego głosu, widoków Dane i Miasto.
 
 ## Pamięć wiedzy
 
@@ -329,6 +360,11 @@ backend/argus/
   swiat.py      model świata i dobór fokusu
   demo.py       generator świata demo
   osobowosc.py  instrukcja systemowa dla modelu
+  agent/        agent (etap 4):
+    narzedzia.py   narzędzia, ochrona przed SSRF, HTML na tekst
+    petla.py       pętla kroków (JSON), parsowanie, limit kroków
+    sesja.py       agent w połączeniu WebSocket: zgody z HUD-a, zatrzymanie
+    audyt.py       dziennik audytu ~/.argus/audyt.jsonl
   graf/         graf wiedzy (etap 3):
     model.py       Byt, Relacja, Graf i zapis do JSON
     slownik.py     słownik narzędzi i aliasów
@@ -353,6 +389,7 @@ frontend/src/
   polaczenie.ts WebSocket, ponowne łączenie, reduktor zdarzeń
   glos.ts       rozpoznawanie i synteza mowy
   hud/Zrodla.tsx panel źródeł odpowiedzi i podgląd dokumentu
+  live/Live.tsx widok Live: oś kroków agenta, prośba o zgodę, panel narzędzi
   siec/         widok Sieć (Sigma): graf.ts (logika), Siec.tsx (płótno), Panele.tsx (filtry, wybrany byt)
 frontend/e2e/   testy Playwright
 ```
@@ -374,20 +411,26 @@ Z serwera do przeglądarki:
 | `dziennik` | `czas`, `tekst`, `rodzaj` | wpis do dziennika zdarzeń |
 | `blad` | `tekst` | błąd (mózg niedostępny, pusty albo za długi tekst) |
 | `mozg` | `aktualny`, `opcje`: lista obiektów `nazwa`, `etykieta`, `opis`, `dostepny`, `powod` | mózg tego połączenia i mózgi do wyboru (przy połączeniu i po zmianie) |
+| `zadanie_start` | `id`, `tekst` | agent przyjął zadanie |
+| `zadanie_krok` | `id`, `nr`, `mysl`, `narzedzie`, `argumenty`, `status` (`trwa` / `czeka` / `ok` / `blad` / `odmowa`), `wynik` | krok agenta (ten sam `nr` przychodzi ponownie z wynikiem) |
+| `zgoda_prosba` | `id`, `zadanie`, `krok`, `narzedzie`, `argumenty`, `opis` | krok ryzykowny czeka na decyzję |
+| `zadanie_koniec` | `id`, `odpowiedz`, `kroki`, `czas_s` | zadanie wykonane |
+| `zadanie_blad` | `id`, `tekst` | zadanie przerwane (limit kroków, błąd modelu, zatrzymanie) |
 
 Poza WebSocketem: `GET /api/graf` zwraca graf wiedzy (`byty`, `relacje`, `statystyki`), a `GET /api/zrodlo?sciezka=<ścieżka względna>` zwraca `{sciezka, tekst}` dokumentu
 z indeksu (404, gdy go tam nie ma; ścieżka jest tylko kluczem w indeksie, nigdy nie czyta dysku).
 
 Z przeglądarki do serwera: `zapytaj` (`tekst`, do 2000 znaków), `reset` (nowa rozmowa), `mowienie_koniec`
 (przeglądarka skończyła czytać odpowiedź), `mozg` (`nazwa`: zmiana mózgu od kolejnego pytania; nie w trakcie
-odpowiedzi).
+odpowiedzi), `zadanie` (`tekst`: zadanie dla agenta), `zgoda` (`id`, `decyzja`: true/false),
+`zadanie_stop` (zatrzymanie po bieżącym kroku).
 
 ## Plan
 
 1. **Fundament** (gotowe): backend z WebSocketem, widok Rdzeń, strumieniowanie, tryb demo.
 2. **Pamięć wiedzy** (gotowe): pipeline dokumentów, embeddingi, wyszukiwanie, odpowiedzi ze źródłami, raport jakości.
 3. **Sieć** (gotowe): lokalny graf wiedzy i widok Sieć; wersja v0.1.
-4. **Agent i Live:** narzędzia, bramka zgód, dziennik audytu, widok Live.
+4. **Agent i Live** (gotowe): narzędzia, bramka zgód, dziennik audytu, widok Live.
 5. **Głos lokalny:** rozpoznawanie, słowo budzące i głos bez chmury.
 6. **Dane:** metryki aktywności, widok Dane, eksport do Power BI.
 7. **Miasto:** widok 3D generowany z danych.

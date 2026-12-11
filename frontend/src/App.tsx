@@ -12,18 +12,19 @@ import Siec from './siec/Siec'
 import { useGrafDane } from './siec/dane'
 import { FiltrySieci, WybranyByt } from './siec/Panele'
 import { RODZAJE } from './siec/graf'
+import Live, { NARZEDZIA, NarzedziaAgenta } from './live/Live'
 
 const godzina = () => new Date().toLocaleTimeString('pl-PL')
 const BRAK = '—'
 const MAX_WPISOW = 9
 
-type Widok = 'rdzen' | 'siec'
+type Widok = 'rdzen' | 'siec' | 'live'
 
 // Zakładki z dalszych etapów: nieaktywne, podpis pokazuje się po najechaniu
 const ZAKLADKI: { nazwa: string; etap: number | null; widok?: Widok }[] = [
   { nazwa: 'Rdzeń', etap: null, widok: 'rdzen' },
   { nazwa: 'Sieć', etap: null, widok: 'siec' },
-  { nazwa: 'Live', etap: 4 },
+  { nazwa: 'Live', etap: null, widok: 'live' },
   { nazwa: 'Miasto', etap: 7 },
   { nazwa: 'Dane', etap: 6 },
 ]
@@ -149,12 +150,15 @@ export default function App() {
     return () => clearInterval(id)
   }, [])
 
+  const zadanieTrwa = p.zadanie?.status === 'trwa'
+  const wolnePole = widok === 'live' ? polaczony && !zadanieTrwa : wolny
   const wyslij = (e: FormEvent) => {
     e.preventDefault()
     const tekst = pole.trim()
-    if (!tekst || !wolny) return
+    if (!tekst || !wolnePole) return
     setPole('')
-    zapytaj(tekst)
+    if (widok === 'live') p.zlecZadanie(tekst)
+    else zapytaj(tekst)
   }
 
   const etykietaStanu = { czuwanie: 'Czuwanie', mysle: 'Analiza', mowie: 'Transmisja' }[stan]
@@ -165,8 +169,8 @@ export default function App() {
     ['Synteza mowy', syntezaOk ? 'ok' : 'off', syntezaOk ? 'pl-PL' : 'brak'],
     ['Świat wiedzy', swiat ? 'ok' : 'off', swiat ? `${liczba(new Set(swiat.wezly.map((w) => w.obszar)).size)} obsz.` : BRAK],
     ['Graf wiedzy', graf ? 'ok' : 'off', graf ? `${liczba(graf.byty.length)} ${odmiana(graf.byty.length, ['byt', 'byty', 'bytów'])}` : BRAK],
-    ['Internet', 'off', 'etap 4'],
-    ['Agent zadań', 'off', 'etap 4'],
+    ['Internet', 'ok', 'wiki, www'],
+    ['Agent zadań', 'ok', `${NARZEDZIA.length} narz.`],
     ['Miasto 3D', 'off', 'etap 7'],
   ]
   const aktywneModuly = moduly.filter((m) => m[1] === 'ok').length
@@ -177,6 +181,7 @@ export default function App() {
   return (
     <div className={`app stan-${stan} widok-${widok}`}>
       {widok === 'rdzen' && <div className="scena"><Scena stan={stan} wezly={wezly} fokus={wezel?.id ?? null} /></div>}
+      {widok === 'live' && <Live zadanie={p.zadanie} prosba={p.prosba} onZgoda={p.zgoda} onPrzyklad={setPole} />}
       {widok === 'siec' && <Siec dane={graf} stanGrafu={stanGrafu} onPonow={ponowGraf} rodzaje={rodzaje} wszystkiePowiazania={wszystkiePowiazania} wybrany={wybranyByt} onWybierz={setWybranyByt} zrodla={zrodla} />}
       <div className="siatka-hud" />
       <i className="naroznik n-lg" /><i className="naroznik n-pg" /><i className="naroznik n-ld" /><i className="naroznik n-pd" />
@@ -187,7 +192,7 @@ export default function App() {
           <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" /><circle cx="20" cy="20" r="11" className="l2" /><path d="M12 15h16l-8 14z" /></svg>
           <div>
             <h1>A.R.G.U.S</h1>
-            <p>Lokalny rdzeń · etap 3 · <span className="mig">●</span> {polaczony ? 'online' : 'offline'}</p>
+            <p>Lokalny rdzeń · etap 4 · <span className="mig">●</span> {polaczony ? 'online' : 'offline'}</p>
           </div>
         </div>
         <nav>
@@ -263,7 +268,9 @@ export default function App() {
             <Luk wartosc={Math.min(wymiany / 20, 1)} tekst={liczba(wymiany)} etykieta="wymiany" />
           </div>
         </Panel>
-        {widok === 'siec' ? (
+        {widok === 'live' ? (
+          <NarzedziaAgenta />
+        ) : widok === 'siec' ? (
           <WybranyByt dane={graf} wybrany={wybranyByt} onWybierz={setWybranyByt} onPodglad={(b) => setOtwarte(zrodloDokumentu(b))} />
         ) : (
         <Panel kod="B·02" tytul="Fokus rdzenia" status={stan === 'mysle' ? 'analiza' : 'skan'} className="fokus">
@@ -309,8 +316,8 @@ export default function App() {
 
       {/* dół: rozmowa */}
       <section className="rozmowa">
-        {pytanie && <p className="ty"><span>Ty ›</span> {pytanie}</p>}
-        <p ref={odpPoleRef} className={`odp ${blad ? 'blad' : ''} ${dlugaOdpowiedz(tekstOdp) ? 'dluga' : ''}`}>
+        {widok !== 'live' && pytanie && <p className="ty"><span>Ty ›</span> {pytanie}</p>}
+        <p hidden={widok === 'live'} ref={odpPoleRef} className={`odp ${blad ? 'blad' : ''} ${dlugaOdpowiedz(tekstOdp) ? 'dluga' : ''}`}>
           <TekstZOdnosnikami
             tekst={tekstOdp.slice(0, pokazane)}
             zrodla={zrodla}
@@ -335,11 +342,15 @@ export default function App() {
           <input
             value={pole}
             onChange={(e) => setPole(e.target.value)}
-            readOnly={!wolny}
-            placeholder={polaczony ? 'Wydaj polecenie albo powiedz „Argus”…' : 'Rdzeń offline…'}
+            readOnly={!wolnePole}
+            placeholder={!polaczony ? 'Rdzeń offline…' : widok === 'live' ? 'Zleć zadanie na kilka kroków…' : 'Wydaj polecenie albo powiedz „Argus”…'}
           />
           <span className="skrot">⏎</span>
-          <button type="submit" className="wyslij" disabled={!wolny}>Wykonaj</button>
+          {widok === 'live' && zadanieTrwa ? (
+            <button type="button" className="wyslij" onClick={p.zatrzymajZadanie}>Zatrzymaj</button>
+          ) : (
+            <button type="submit" className="wyslij" disabled={!wolnePole}>{widok === 'live' ? 'Zleć' : 'Wykonaj'}</button>
+          )}
         </form>
         <Widmo stan={stan} />
       </section>

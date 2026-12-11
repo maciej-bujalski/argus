@@ -41,6 +41,37 @@ export type OpcjaMozgu = {
   powod: string | null // dlaczego niedostępny
 }
 
+// Agent (etap 4): zadanie z krokami i prośba o zgodę na krok ryzykowny
+export type StatusKroku = 'trwa' | 'czeka' | 'ok' | 'blad' | 'odmowa'
+
+export type KrokZadania = {
+  nr: number
+  mysl: string
+  narzedzie: string | null
+  argumenty: Record<string, unknown>
+  status: StatusKroku
+  wynik: string
+}
+
+export type Zadanie = {
+  id: string
+  tekst: string
+  status: 'trwa' | 'koniec' | 'blad'
+  kroki: KrokZadania[]
+  odpowiedz: string | null
+  blad: string | null
+  czas_s: number | null
+}
+
+export type ProsbaZgody = {
+  id: string
+  zadanie: string
+  krok: number
+  narzedzie: string
+  argumenty: Record<string, unknown>
+  opis: string
+}
+
 // Zdarzenia wysyłane przez serwer (pole `typ` rozróżnia rodzaje)
 export type Zdarzenie =
   | { typ: 'stan'; stan: Stan }
@@ -52,6 +83,11 @@ export type Zdarzenie =
   | { typ: 'blad'; tekst: string }
   | { typ: 'mozg'; aktualny: string; opcje: OpcjaMozgu[] } // przy połączeniu i po zmianie mózgu
   | ({ typ: 'dziennik' } & Wpis)
+  | { typ: 'zadanie_start'; id: string; tekst: string }
+  | ({ typ: 'zadanie_krok'; id: string } & KrokZadania)
+  | ({ typ: 'zgoda_prosba' } & ProsbaZgody)
+  | { typ: 'zadanie_koniec'; id: string; odpowiedz: string; kroki: number; czas_s: number }
+  | { typ: 'zadanie_blad'; id: string; tekst: string }
 
 // Odpowiada Graf.do_json() z backendu (/api/graf)
 export type RodzajBytu = 'grupa' | 'dokument' | 'narzedzie' | 'pojecie' | 'nazwa'

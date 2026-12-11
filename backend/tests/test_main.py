@@ -1,4 +1,5 @@
 import re
+import shutil
 import sqlite3
 from pathlib import Path
 
@@ -503,3 +504,28 @@ def test_rozpoznawanie_przegladarka_na_zyczenie(monkeypatch, tmp_path):
     monkeypatch.setattr(glowny, "whisper_niedostepny", lambda: None)
     glowny.main(_hash(tmp_path, "--rozpoznawanie", "przegladarka"))
     assert utworzone["rozpoznawacz"] is None
+
+
+@pytest.mark.skipif(shutil.which("openssl") is None, reason="brak openssl")
+def test_https_w_sieci_domowej_uruchamia_serwer_z_certyfikatem(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(glowny, "adres_w_sieci", lambda: "192.168.1.20")
+    wywolania = _podmien_uvicorn(monkeypatch)
+
+    glowny.main(_hash(tmp_path, "--siec-domowa", "--https"))
+
+    (app, kw), = wywolania
+    assert kw["ssl_certfile"] == str(tmp_path / "tls" / "serwer.pem")
+    assert kw["ssl_keyfile"] == str(tmp_path / "tls" / "serwer.key")
+    out = capsys.readouterr().out
+    assert "https://192.168.1.20:8765/?klucz=" in out
+    assert "certyfikat-argus.crt" in out
+    from fastapi.testclient import TestClient
+
+    klient = TestClient(app, base_url="https://localhost", client=("127.0.0.1", 50000))
+    assert klient.get("/certyfikat-argus.crt").status_code == 200
+
+
+def test_https_bez_sieci_domowej_to_blad(monkeypatch, tmp_path):
+    _podmien_uvicorn(monkeypatch)
+    with pytest.raises(SystemExit):
+        glowny.main(_hash(tmp_path, "--https"))

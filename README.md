@@ -378,11 +378,42 @@ uv run argus --no-demo --siec-domowa
 
 Przy starcie ARGUS wypisuje adres w rodzaju `http://192.168.1.20:8765/?klucz=…`. Klucz jest losowy, leży
 w `~/.argus/klucz_dostepu` (prawa tylko dla właściciela) i nie zmienia się między uruchomieniami. Telefon
-podaje go raz, dostaje ciasteczko (HttpOnly, SameSite=Strict) i dalej działa bez klucza w adresie. Bez klucza
-każde zapytanie z innego urządzenia dostaje 401, a WebSocket jest zamykany. Komputer, na którym działa ARGUS,
-klucza nie potrzebuje. Ograniczenia: połączenie w sieci domowej nie jest szyfrowane (HTTP), więc tryb jest
-przeznaczony tylko dla zaufanej sieci; przeglądarki nie dają mikrofonu stronom bez HTTPS, więc na telefonie
-pytania się wpisuje.
+podaje go raz, dostaje ciasteczko (HttpOnly, SameSite=Strict, przez HTTPS także Secure) i dalej działa bez
+klucza w adresie. Bez klucza każde zapytanie z innego urządzenia dostaje 401, a WebSocket jest zamykany.
+Komputer, na którym działa ARGUS, klucza nie potrzebuje.
+
+### Telefon jako aplikacja (HTTPS)
+
+Bez szyfrowania przeglądarka telefonu nie da mikrofonu i nie zainstaluje HUD-a jako aplikacji. Z flagą `--https`
+ARGUS tworzy w `~/.argus/tls` własny mały urząd certyfikacji i podpisuje nim certyfikat dla adresu komputera
+w sieci (wszystko przez `openssl`, klucze z prawami tylko dla właściciela):
+
+```bash
+uv run argus --no-demo --siec-domowa --https
+```
+
+Jednorazowo na telefonie:
+
+1. Otwórz adres `https://…/?klucz=…` wypisany przy starcie. Przeglądarka ostrzeże o nieznanym certyfikacie:
+   przejdź dalej (to jeszcze nie jest zaufane połączenie, ale klucz już działa).
+2. Pobierz `https://<adres>:8765/certyfikat-argus.crt` i zainstaluj go jako zaufany:
+   - **iPhone / iPad**: Ustawienia → Pobrany profil → Instaluj, potem Ustawienia → Ogólne → To urządzenie →
+     Ustawienia zaufania certyfikatów → włącz „ARGUS”;
+   - **Android**: Ustawienia → Bezpieczeństwo → Szyfrowanie i dane logowania → Zainstaluj certyfikat → Certyfikat CA.
+3. Otwórz adres jeszcze raz (już bez ostrzeżenia) i dodaj do ekranu głównego: Safari → Udostępnij →
+   „Do ekranu początkowego”, Chrome → menu → „Zainstaluj aplikację”.
+
+Od tej pory ARGUS na telefonie otwiera się z ikony, na pełnym ekranie, z mikrofonem (rozpoznaje Whisper na
+komputerze, dźwięk nie wychodzi z sieci domowej). Service worker trzyma w pamięci tylko wygląd HUD-a, nigdy
+odpowiedzi `/api`: gdy komputer jest wyłączony, aplikacja otwiera się i pokazuje stan „rozłączony”.
+
+Certyfikat serwera ważny jest 397 dni i odnawia się sam (także gdy zmieni się adres komputera w sieci); urząd
+zostaje ten sam, więc telefonu nie trzeba konfigurować drugi raz. Urząd ma ograniczenie nazw (Name Constraints):
+podpisze tylko adresy prywatne (192.168.x.x, 10.x.x.x, 172.16–31.x.x, 100.64/10), `localhost` i nazwy `.local`,
+więc nawet z jego kluczem nie da się podrobić certyfikatu obcej strony. Klucz (`~/.argus/tls/urzad.key`)
+i tak zostaje na komputerze z prawami tylko dla właściciela; usunięcie
+katalogu `~/.argus/tls` i certyfikatu z telefonu cofa wszystko. Poza domem ARGUS nie jest dostępny (to celowe:
+asystent zna Twoje dokumenty).
 
 ## Testy
 
@@ -408,6 +439,7 @@ backend/argus/
   serwer.py     FastAPI: /api/zdrowie, /api/swiat, /api/zrodlo, /api/graf, WebSocket /ws
   glos/rozpoznawanie.py  lokalne rozpoznawanie mowy (Whisper przez MLX), dekodowanie nagrań, filtr halucynacji
   dostep.py     tryb --siec-domowa: klucz dostępu dla telefonu i tabletu
+  tls.py        tryb --https: własny urząd certyfikacji i certyfikat serwera (openssl)
   rozmowa.py    maszyna stanów jednej rozmowy, wyszukiwanie źródeł przed odpowiedzią
   mozg.py       MozgLokalny (cytaty bez modelu), MozgOllama (/api/chat, strumień), MozgClaude (claude -p) i MozgAtrapa
   router.py     MozgOpenAI (API zgodne z OpenAI, strumień SSE) i MozgRouter (kolejka darmowych modeli)

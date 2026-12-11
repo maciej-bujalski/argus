@@ -114,3 +114,33 @@ def test_istniejacy_plik_klucza_dostaje_prawa_tylko_dla_wlasciciela(tmp_path):
     plik.chmod(0o644)
     assert klucz_dostepu(plik) == "x" * 40
     assert stat.S_IMODE(plik.stat().st_mode) == 0o600
+
+
+def test_przez_https_ciasteczko_tylko_dla_szyfrowanego_polaczenia():
+    klient = TestClient(aplikacja(), base_url=f"https://{ADRES}:8765", client=("192.168.1.33", 50000))
+    r = klient.get(f"/?klucz={KLUCZ}", follow_redirects=False)
+    assert "secure" in r.headers["set-cookie"].lower()
+
+
+def test_przez_http_ciasteczko_bez_secure():
+    r = telefon().get(f"/?klucz={KLUCZ}", follow_redirects=False)
+    assert "secure" not in r.headers["set-cookie"].lower()
+
+
+def test_certyfikat_urzedu_do_pobrania_na_telefon(tmp_path):
+    urzad = tmp_path / "urzad.pem"
+    urzad.write_text("-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----\n")
+    dostep = DostepDomowy(hosty=(ADRES,), klucz=KLUCZ, certyfikat_urzedu=urzad)
+    klient = telefon(dostep=dostep)
+    assert klient.get("/certyfikat-argus.crt").status_code == 401  # bez klucza nic
+    klient.cookies.set(COOKIE, wartosc_ciasteczka(KLUCZ))
+    r = klient.get("/certyfikat-argus.crt")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("application/x-x509-ca-cert")
+    assert "BEGIN CERTIFICATE" in r.text
+
+
+def test_bez_https_nie_ma_certyfikatu_do_pobrania():
+    klient = telefon()
+    klient.cookies.set(COOKIE, wartosc_ciasteczka(KLUCZ))
+    assert klient.get("/certyfikat-argus.crt").status_code == 404

@@ -6,3 +6,8 @@ import App from './App'
 createRoot(document.getElementById('root')!).render(
   <App />,
 )
+
+// Instalacja jako aplikacja (telefon, tablet): tylko zbudowany HUD i tylko przez HTTPS albo na tym komputerze
+if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => { void navigator.serviceWorker.register('/sw.js') })
+}

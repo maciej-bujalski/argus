@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -84,7 +84,10 @@ def utworz_aplikacje(
                 return PlainTextResponse("Zły klucz dostępu.", status_code=401)
             # "/" + bez wiodących ukośników: ścieżka "//obcy.example/" nie może dać przekierowania na obcy adres
             odpowiedz = RedirectResponse("/" + request.url.path.lstrip("/"), status_code=303)
-            odpowiedz.set_cookie(COOKIE, wartosc_ciasteczka(dostep.klucz), max_age=30 * 24 * 3600, httponly=True, samesite="strict")
+            odpowiedz.set_cookie(
+                COOKIE, wartosc_ciasteczka(dostep.klucz), max_age=30 * 24 * 3600, httponly=True, samesite="strict",
+                secure=request.url.scheme == "https",  # przez HTTPS ciasteczko nie wyjdzie zwykłym HTTP
+            )
             return odpowiedz
         if not wpuszczony(adres, request.cookies.get(COOKIE)):
             return PlainTextResponse(
@@ -109,6 +112,14 @@ def utworz_aplikacje(
 
     # Dodany na końcu, więc działa jako pierwszy. Ochrona przed DNS rebindingiem: obca nazwa w Host dostaje 400
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[*HOSTY_LOKALNE, *hosty_domowe])
+
+    @app.get("/certyfikat-argus.crt")
+    def certyfikat_urzedu():
+        """Tryb HTTPS: certyfikat urzędu ARGUS-a do zainstalowania na telefonie (sam certyfikat, bez klucza)."""
+        if dostep is None or dostep.certyfikat_urzedu is None or not dostep.certyfikat_urzedu.exists():
+            raise HTTPException(status_code=404)
+        return FileResponse(dostep.certyfikat_urzedu, media_type="application/x-x509-ca-cert",
+                            filename="certyfikat-argus.crt")
 
     @app.get("/api/zdrowie")
     def zdrowie():

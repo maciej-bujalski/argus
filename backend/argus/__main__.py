@@ -15,6 +15,7 @@ from argus.agent.audyt import Audyt
 from argus.metryki import Metryki
 from argus.agent.narzedzia import zbuduj_narzedzia
 from argus.dostep import DostepDomowy, adres_w_sieci, klucz_dostepu
+from argus.tls import przygotuj_certyfikaty
 from argus.demo import generuj_swiat_demo, ustawienia_demo
 from argus.glos.rozpoznawanie import RozpoznawaczWhisper, whisper_niedostepny
 from argus.graf.budowa import zbuduj_graf
@@ -70,6 +71,12 @@ def parsuj_argumenty(argv: list[str] | None = None) -> argparse.Namespace:
         "--siec-domowa",
         action="store_true",
         help="dostęp z telefonu i tabletu w sieci domowej (z kluczem dostępu); bez flagi tylko ten komputer",
+    )
+    parser.add_argument(
+        "--https",
+        action="store_true",
+        help="z --siec-domowa: szyfrowane połączenie (własny certyfikat w ~/.argus/tls); "
+        "na telefonie działa wtedy mikrofon i instalacja jako aplikacja",
     )
     parser.add_argument(
         "--embedder",
@@ -280,6 +287,9 @@ def main(argv: list[str] | None = None) -> None:
     import uvicorn
 
     args = parsuj_argumenty(argv)
+    if args.https and not args.siec_domowa:
+        print("--https działa razem z --siec-domowa (ten komputer łączy się z ARGUS-em bez szyfrowania, lokalnie).")
+        raise SystemExit(2)
     swiat, wyszukiwarka, graf = przygotuj_swiat(args)
     frontend = DIST if DIST.is_dir() else None
     wybor = zbuduj_wybor(args, swiat)
@@ -298,7 +308,11 @@ def main(argv: list[str] | None = None) -> None:
     # Krótki limit zamykania: otwarte WebSockety nie mogą blokować Ctrl+C.
     host = "0.0.0.0" if dostep else "127.0.0.1"
     # W sieci domowej bez logu zapytań: pierwsza linia zawierałaby ?klucz=
-    uvicorn.run(app, host=host, port=args.port, timeout_graceful_shutdown=2, access_log=dostep is None)
+    tls = {}
+    if dostep and dostep.certyfikat_urzedu:
+        katalog = dostep.certyfikat_urzedu.parent
+        tls = {"ssl_certfile": str(katalog / "serwer.pem"), "ssl_keyfile": str(katalog / "serwer.key")}
+    uvicorn.run(app, host=host, port=args.port, timeout_graceful_shutdown=2, access_log=dostep is None, **tls)
 
 
 def przygotuj_rozpoznawanie(tryb: str) -> RozpoznawaczWhisper | None:
@@ -321,14 +335,26 @@ def przygotuj_dostep(args: argparse.Namespace, jest_frontend: bool) -> DostepDom
     klucz = klucz_dostepu(args.katalog / "klucz_dostepu")
     adres = adres_w_sieci()
     hosty = tuple(h for h in (adres, f"{socket.gethostname().split('.')[0]}.local") if h)
+    urzad = None
+    if args.https:
+        try:
+            urzad = przygotuj_certyfikaty(args.katalog / "tls", hosty).urzad
+        except (OSError, RuntimeError) as blad:
+            print(f"Nie udało się przygotować certyfikatu HTTPS ({blad}). Czy jest zainstalowany openssl?")
+            raise SystemExit(2) from None
+    schemat = "https" if urzad else "http"
     print("Sieć domowa: ARGUS słucha też w sieci lokalnej. Na telefonie otwórz (adres zawiera klucz, nie udostępniaj go):")
-    print(f"  http://{adres or '<adres-IP-tego-komputera>'}:{args.port}/?klucz={klucz}")
-    print("  Połączenie w sieci domowej nie jest szyfrowane; mikrofon w przeglądarce telefonu działa tylko przez HTTPS, "
-          "więc tam pytania się wpisuje.")
+    print(f"  {schemat}://{adres or '<adres-IP-tego-komputera>'}:{args.port}/?klucz={klucz}")
+    if urzad:
+        print(f"  Za pierwszym razem telefon ostrzeże o nieznanym certyfikacie. Pobierz wtedy {schemat}://{adres}:{args.port}"
+              "/certyfikat-argus.crt i zainstaluj go jako zaufany (instrukcja w README, sekcja „Telefon jako aplikacja”).")
+    else:
+        print("  Połączenie nie jest szyfrowane: mikrofon w przeglądarce telefonu działa tylko przez HTTPS "
+              "(uruchom z --https), bez tego pytania się wpisuje.")
     print("  Żeby unieważnić klucz, usuń ~/.argus/klucz_dostepu i uruchom ARGUS-a ponownie.")
     if not jest_frontend:
         print("Ostrzeżenie: brak zbudowanego HUD-a (frontend/dist). Zbuduj go: cd frontend && npm run build")
-    return DostepDomowy(hosty=hosty, klucz=klucz)
+    return DostepDomowy(hosty=hosty, klucz=klucz, certyfikat_urzedu=urzad)
 
 
 if __name__ == "__main__":

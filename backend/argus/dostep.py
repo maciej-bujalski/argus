@@ -21,6 +21,7 @@ ADRESY_PETLI = {"127.0.0.1", "::1"}
 class DostepDomowy:
     hosty: tuple[str, ...]  # dodatkowe nazwy w nagłówku Host (adres IP komputera w sieci, nazwa .local)
     klucz: str
+    certyfikat_urzedu: Path | None = None  # tryb HTTPS: certyfikat do zainstalowania na telefonie
 
 
 def klucz_dostepu(plik: Path) -> str:

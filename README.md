@@ -446,7 +446,7 @@ Mac ──argus-synchronizuj (rsync po Tailscale SSH)──> ~/.argus/dokumenty 
 - **Dokumenty:** `argus-synchronizuj` na Macu wysyła na serwer tylko pliki, które skaner indeksu i tak by
   przeczytał (te same wykluczenia: bez `.env`, kluczy, haseł, dowiązań, plików powyżej 5 MB). Na serwerze
   folder jest lustrem. Potem restart kontenera (indeksacja przyrostowa) i kopia `~/.argus` z serwera
-  do `~/.argus/kopia-chmury` na Macu.
+  do `~/.argus/kopia-chmury/<data>` na Macu. Folder wykreślony z ustawień znika też z serwera.
 
 ### Postawienie serwera
 
@@ -471,7 +471,11 @@ Mac ──argus-synchronizuj (rsync po Tailscale SSH)──> ~/.argus/dokumenty 
    ```
 
    i wyślij dokumenty: `cd backend && uv run argus-synchronizuj` (podgląd poleceń: `--na-sucho`).
-   Synchronizację można puszczać ręcznie albo co godzinę (launchd), gdy Mac jest włączony.
+   Synchronizację można puszczać ręcznie albo co godzinę (launchd), gdy Mac jest włączony. Domyślna
+   reguła Tailscale SSH (`check`) co kilkanaście godzin prosi o ponowne zalogowanie w przeglądarce, więc
+   do synchronizacji w tle zmień w panelu Tailscale (Access controls → ssh) akcję na `accept` dla
+   własnych urządzeń. Kopia z serwera trafia do `~/.argus/kopia-chmury/<data>` (ostatnie 7 dni) i nigdy
+   nie jest kasowana przez synchronizację.
 
 ### Aplikacja na iPhonie, iPadzie i Macu
 
@@ -488,7 +492,7 @@ Gdy serwer nie działa, aplikacja się otwiera i pokazuje stan „rozłączony�
 
 - Oracle może odebrać darmową maszynę, która przez 7 dni prawie nie używa procesora (95. percentyl poniżej 20%).
   ARGUS nie generuje sztucznego obciążenia. Odtworzenie: nowa maszyna, `postaw.sh`, skopiowanie
-  `~/.argus/kopia-chmury` z Maca z powrotem i `argus-synchronizuj` (kilkanaście minut).
+  ostatniej kopii z `~/.argus/kopia-chmury/<data>` z Maca z powrotem i `argus-synchronizuj` (kilkanaście minut).
 - Limity Always Free bywają zmieniane; projekt zakłada 2 rdzenie i 12 GB RAM. Pierwszy start pobiera
   modele (embeddingi bge-m3 i Whisper small, razem kilka GB) i indeksuje dokumenty.
 - Jeśli bge-m3 na 2 rdzeniach indeksuje za wolno, w ustawieniach na Macu wpisz mniejszy model

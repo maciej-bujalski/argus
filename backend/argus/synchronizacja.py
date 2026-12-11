@@ -10,8 +10,11 @@ Połączenie idzie przez Tailscale SSH, bez otwartego portu SSH w internecie.
 """
 
 import argparse
+import datetime
 import json
+import re
 import shlex
+import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
@@ -25,6 +28,10 @@ DOKUMENTY = ".argus/dokumenty"  # to samo z punktu widzenia SSH (katalog domowy 
 COMPOSE = "argus/deploy/compose.yaml"  # repo sklonowane przez deploy/postaw.sh
 UZYTKOWNIK_DOMYSLNY = "ubuntu"  # obraz Ubuntu na Oracle Cloud
 ZNAKI_WZORCA = set("*?[\\")
+# Systemowy rsync (openrsync / 2.6.9) przekazuje zdalną ścieżkę przez powłokę, więc ją cytujemy.
+# Homebrew rsync >= 3.2.4 cytuje sam i cudzysłów by się zdublował, dlatego zawsze pełna ścieżka.
+RSYNC = "/usr/bin/rsync"
+DNI_KOPII = 7
 
 
 @dataclass
@@ -66,6 +73,8 @@ def _filtr(pliki: list[str]) -> tuple[str, list[str]]:
 def plan_synchronizacji(u: Ustawienia) -> list[Wysylka]:
     if u.chmura is None:
         raise ValueError("Brak sekcji [chmura] w ustawienia.toml (adres serwera w tailnecie).")
+    if not u.chmura.dozwoleni:
+        raise ValueError("Pusta lista dozwoleni w [chmura]: serwer by nie wystartował. Dodaj swój login Tailscale.")
     wysylki = []
     for folder in u.foldery:
         jeden = Ustawienia(foldery=(folder,), wykluczenia=u.wykluczenia, model=u.model, wlasciciel=u.wlasciciel)
@@ -81,9 +90,31 @@ def polecenie_rsync(w: Wysylka, cel: str, plik_filtru: Path) -> list[str]:
     # openrsync z macOS nie ma --protect-args: ścieżka idzie przez zdalną powłokę, stąd cudzysłów
     zdalna = shlex.quote(f"{DOKUMENTY}/{w.nazwa}/")
     return [
-        "rsync", "-a", "--delete", "--delete-excluded", f"--include-from={plik_filtru}",
+        RSYNC, "-a", "--delete", "--delete-excluded", f"--include-from={plik_filtru}",
         f"{w.zrodlo}/", f"{cel}:{zdalna}",
     ]
+
+
+def polecenie_porzadkow(wysylki: list[Wysylka]) -> str:
+    """Polecenie dla serwera: katalogi na foldery z ustawień i usunięcie folderów, których już tam nie ma.
+
+    Folder wykreślony z ustawień na Macu (np. z powodów prywatności) nie może zostać w chmurze.
+    """
+    katalogi = " ".join(shlex.quote(f"{DOKUMENTY}/{w.nazwa}") for w in wysylki) or DOKUMENTY
+    zostaw = "".join(f"{shlex.quote(w.nazwa)}) ;; " for w in wysylki)
+    return (
+        f"mkdir -p {katalogi} && cd {DOKUMENTY} && "
+        f'for d in * .[!.]*; do [ -d "$d" ] || continue; case "$d" in {zostaw}*) rm -rf -- "$d" ;; esac; done'
+    )
+
+
+def przytnij_kopie(katalog: Path, zostaw: int = DNI_KOPII) -> None:
+    """Zostawia ostatnie `zostaw` dziennych kopii (katalogi RRRR-MM-DD); innych katalogów nie rusza."""
+    if not katalog.is_dir():
+        return
+    dzienne = sorted(p for p in katalog.iterdir() if p.is_dir() and re.fullmatch(r"\d{4}-\d{2}-\d{2}", p.name))
+    for stara in dzienne[:-zostaw] if zostaw else dzienne:
+        shutil.rmtree(stara)
 
 
 def _toml(tekst: str) -> str:
@@ -138,8 +169,7 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{plik}: {blad}")
         raise SystemExit(2) from None
     cel = cel_ssh(u.chmura)
-    katalogi = " ".join(shlex.quote(f"{DOKUMENTY}/{w.nazwa}") for w in wysylki)
-    _uruchom(["ssh", cel, f"mkdir -p {katalogi or DOKUMENTY}"], args.na_sucho)
+    _uruchom(["ssh", cel, polecenie_porzadkow(wysylki)], args.na_sucho)
     with tempfile.TemporaryDirectory() as tmp:
         for w in wysylki:
             plik_filtru = Path(tmp) / "filtr.txt"
@@ -147,13 +177,19 @@ def main(argv: list[str] | None = None) -> None:
             for nazwa in w.pominiete:
                 print(f"Pominięto (znaki * ? [ w nazwie): {w.nazwa}/{nazwa}")
             _uruchom(polecenie_rsync(w, cel, plik_filtru), args.na_sucho)
-    _uruchom(["ssh", cel, "cat > .argus/ustawienia.toml"], args.na_sucho, ustawienia_serwera(u).encode("utf-8"))
+    if not args.bez_kopii:
+        # przed restartem (serwer wtedy nie indeksuje) i bez --delete, do katalogu z datą: kopia z nowego,
+        # pustego serwera (po odebraniu maszyny przez Oracle) nie nadpisze ani nie skasuje starszych
+        kopie = args.katalog / "kopia-chmury"
+        dzis = kopie / datetime.date.today().isoformat()
+        _uruchom([RSYNC, "-a", "--exclude=dokumenty", "--exclude=hf", f"{cel}:.argus/", f"{dzis}/"], args.na_sucho)
+        if not args.na_sucho:
+            przytnij_kopie(kopie)
+    # zapis do pliku tymczasowego i mv: przerwane połączenie nie zostawi uciętego ustawienia.toml
+    _uruchom(["ssh", cel, "cat > .argus/ustawienia.toml.tmp && mv .argus/ustawienia.toml.tmp .argus/ustawienia.toml"],
+             args.na_sucho, ustawienia_serwera(u).encode("utf-8"))
     # restart = indeksacja przyrostowa przy starcie (tylko zmienione pliki)
     _uruchom(["ssh", cel, f"docker compose -f {COMPOSE} restart"], args.na_sucho)
-    if not args.bez_kopii:
-        kopia = args.katalog / "kopia-chmury"
-        _uruchom(["rsync", "-a", "--delete", "--exclude=dokumenty", "--exclude=hf", f"{cel}:.argus/", f"{kopia}/"],
-                 args.na_sucho)
     print("Gotowe: serwer ma aktualne dokumenty i przebudowuje indeks.")
 
 

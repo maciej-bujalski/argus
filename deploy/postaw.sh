@@ -11,11 +11,11 @@ DANE="$HOME/.argus"
 NAZWA="${ARGUS_NAZWA:-argus}"  # nazwa maszyny w tailnecie: https://<nazwa>.<tailnet>.ts.net
 
 echo "== 1/5 Docker"
-if ! command -v docker >/dev/null; then
+if ! command -v docker >/dev/null || ! command -v rsync >/dev/null || ! command -v git >/dev/null; then
   sudo apt-get update -q
-  sudo apt-get install -y -q docker.io docker-compose-v2 git
-  sudo usermod -aG docker "$USER"  # argus-synchronizuj restartuje kontener bez sudo
+  sudo apt-get install -y -q docker.io docker-compose-v2 git rsync
 fi
+sudo usermod -aG docker "$USER"  # argus-synchronizuj restartuje kontener bez sudo (także gdy Docker już był)
 
 echo "== 2/5 Tailscale (prywatna sieć: serwer nie ma żadnego publicznego portu ARGUS-a)"
 if ! command -v tailscale >/dev/null; then
@@ -37,6 +37,10 @@ import json, sys
 s = json.load(sys.stdin)
 ja = s["Self"]
 print(ja["DNSName"].rstrip("."), s["User"][str(ja["UserID"])]["LoginName"])')
+if [ -z "${ADRES:-}" ] || [ -z "${LOGIN:-}" ]; then
+  echo "Nie udało się odczytać adresu i loginu z Tailscale (czy 'tailscale up' się powiodło?)." >&2
+  exit 1
+fi
 
 echo "== 4/5 Kontener"
 mkdir -p "$DANE/dokumenty"

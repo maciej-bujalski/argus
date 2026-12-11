@@ -49,7 +49,8 @@ def test_cel_w_dokumentach_serwera(tmp_path):
 def test_rsync_lustro_z_odstepem(tmp_path):
     (wysylka,) = sync.plan_synchronizacji(_ustawienia(tmp_path))
     polecenie = sync.polecenie_rsync(wysylka, "ubuntu@argus", Path("/tmp/filtr.txt"))
-    assert polecenie[0] == "rsync"
+    # zawsze systemowy rsync (openrsync): Homebrew rsync >= 3.2.4 sam cytuje ścieżki i cudzysłów by się zdublował
+    assert polecenie[0] == "/usr/bin/rsync"
     assert "-a" in polecenie and "--delete" in polecenie and "--delete-excluded" in polecenie
     assert "--include-from=/tmp/filtr.txt" in polecenie
     zrodlo, cel = polecenie[-2:]
@@ -121,12 +122,16 @@ def test_kolejnosc_krokow(tmp_path, monkeypatch):
     monkeypatch.setattr(sync.subprocess, "run", run)
     sync.main(["--katalog", str(katalog)])
     pierwsze = [p[0] if p[0] != "ssh" else "ssh:" + p[-1].split()[0] for p, _ in wywolania]
-    assert pierwsze == ["ssh:mkdir", "rsync", "ssh:cat", "ssh:docker", "rsync"]
-    _, toml = wywolania[2]
-    assert b"/dane/dokumenty/Aplikacja moje" in toml
-    kopia = wywolania[-1][0]
+    # kopia przed restartem (serwer nie indeksuje w trakcie kopiowania), ustawienia na końcu przed restartem
+    assert pierwsze == ["ssh:mkdir", "/usr/bin/rsync", "/usr/bin/rsync", "ssh:cat", "ssh:docker"]
+    kopia = wywolania[2][0]
     assert "--exclude=dokumenty" in kopia and "--exclude=hf" in kopia
-    assert kopia[-1] == str(katalog / "kopia-chmury") + "/"
+    assert "--delete" not in kopia  # kopia nigdy nie kasuje: pusty nowy serwer nie zniszczy starej kopii
+    assert kopia[-1].startswith(str(katalog / "kopia-chmury") + "/20")  # osobny katalog na dzień
+    ustawienia, toml = wywolania[3]
+    assert b"/dane/dokumenty/Aplikacja moje" in toml
+    # zapis atomowy: przerwane połączenie nie zostawi uciętego pliku
+    assert ".tmp && mv" in ustawienia[-1]
 
 
 def test_blad_rsync_przerywa(tmp_path, monkeypatch):
@@ -145,10 +150,37 @@ def test_blad_rsync_przerywa(tmp_path, monkeypatch):
 
     def run(polecenie, **kw):
         wywolania.append(polecenie[0])
-        return Blad() if polecenie[0] == "rsync" else Wynik()
+        return Blad() if polecenie[0] == "/usr/bin/rsync" else Wynik()
 
     monkeypatch.setattr(sync.subprocess, "run", run)
     with pytest.raises(SystemExit) as wyjscie:
         sync.main(["--katalog", str(katalog)])
     assert wyjscie.value.code == 1
-    assert wywolania == ["ssh", "rsync"]  # bez restartu serwera na niepełnych danych
+    assert wywolania == ["ssh", "/usr/bin/rsync"]  # bez restartu serwera na niepełnych danych
+
+
+def test_pusta_lista_dozwolonych_blad(tmp_path):
+    """Serwer z pustą listą nie wystartuje, więc nie wysyłamy takich ustawień."""
+    u = _ustawienia(tmp_path)
+    bez = Ustawienia(foldery=u.foldery, wykluczenia=(), chmura=UstawieniaChmury("argus.x.ts.net", "argus", ()))
+    with pytest.raises(ValueError, match="dozwoleni"):
+        sync.plan_synchronizacji(bez)
+
+
+def test_mkdir_usuwa_foldery_spoza_ustawien(tmp_path):
+    """Folder usunięty z ustawień na Macu znika też z serwera (prywatność)."""
+    (wysylka,) = sync.plan_synchronizacji(_ustawienia(tmp_path))
+    polecenie = sync.polecenie_porzadkow([wysylka])
+    assert polecenie.startswith("mkdir -p '.argus/dokumenty/Aplikacja moje' && cd .argus/dokumenty && ")
+    assert "case \"$d\" in 'Aplikacja moje') ;; *) rm -rf -- \"$d\" ;; esac" in polecenie
+
+
+def test_kopie_starsze_niz_tydzien_usuwane(tmp_path):
+    kopie = tmp_path / "kopia-chmury"
+    for dzien in ("2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06",
+                  "2026-12-07", "2026-12-08", "2026-12-09"):
+        (kopie / dzien).mkdir(parents=True)
+    (kopie / "inny").mkdir()
+    sync.przytnij_kopie(kopie, zostaw=7)
+    assert sorted(p.name for p in kopie.iterdir()) == [
+        "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "inny"]

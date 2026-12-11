@@ -1,4 +1,5 @@
-# ARGUS na serwerze w chmurze (linux/arm64 na Oracle Ampere, działa też na amd64).
+# ARGUS na serwerze w chmurze (linux/arm64 na Oracle Ampere). Na amd64 też zadziała, ale pip pobierze
+# torch z CUDA (kilka GB więcej), bo projekt nie przypina wersji CPU.
 # Budowa: docker compose -f deploy/compose.yaml up -d --build (robi to deploy/postaw.sh).
 
 # 1. HUD: zbudowany frontend (statyczne pliki w frontend/dist)

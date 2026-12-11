@@ -74,8 +74,8 @@ Pytania 7 dni =
 CALCULATE([Pytania], DATESINPERIOD(wymiar_data[data], MAX(wymiar_data[data]), -7, DAY))
 ```
 
-Uwaga do `Pytania 7 dni`: `wymiar_data` sięga też dat plików, więc w fakcie użyj `MAX(fakt_pytania[data])`,
-jeśli ostatni dzień w wymiarze jest późniejszy niż ostatnie pytanie.
+Uwaga do `Pytania 7 dni`: `wymiar_data` kończy się na dniu eksportu, więc 7 dni liczy się wstecz od eksportu.
+Jeśli wolisz liczyć od ostatniego pytania, zamień `MAX(wymiar_data[data])` na `MAX(fakt_pytania[data])`.
 
 ## Proponowane strony raportu
 

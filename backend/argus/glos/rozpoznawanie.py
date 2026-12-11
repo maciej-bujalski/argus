@@ -16,11 +16,14 @@ MAKS_SEKUND = 30
 MODEL_WHISPER = "mlx-community/whisper-large-v3-turbo-q4"
 PROG_CISZY = 0.004  # RMS poniżej: cisza albo szum, nie ma czego rozpoznawać
 # Whisper na ciszy albo szumie potrafi „usłyszeć” zdania z napisów filmowych, na których był uczony
+# (krótkie „Dziękuję” albo „Do zobaczenia” zostają: to normalne odpowiedzi; od reszty chroni pewność segmentów)
 _HALUCYNACJE = re.compile(
-    r"^(dzięk(uję|i)( za (uwagę|obejrzenie|oglądanie))?|napisy\b.*|subtitles\b.*|\.+|…+|"
-    r"to wszystko na dziś|do zobaczenia|zapraszam na kolejny odcinek)[.!…]*$",
+    r"^(dzięk(uj[eę]|i) za (uwag[eę]|obejrzenie|oglądanie)|napisy\b.*|subtitles\b.*|\.+|…+|"
+    r"to wszystko na dziś|zapraszam na kolejny odcinek)[.!…]*$",
     re.IGNORECASE,
 )
+PROG_BRAKU_MOWY = 0.6  # no_speech_prob segmentu powyżej: model sam uważa, że to nie mowa
+PROG_PEWNOSCI = -1.0  # avg_logprob segmentu poniżej: zgadywanie
 
 
 class BladNagrania(ValueError):
@@ -30,6 +33,7 @@ class BladNagrania(ValueError):
 class Rozpoznawacz(Protocol):
     nazwa: str
     model: str
+    gotowy: bool
 
     def rozpoznaj(self, probki: np.ndarray) -> str: ...
 
@@ -71,6 +75,7 @@ class RozpoznawaczWhisper:
         self.model = model
         self._transkrybuj = transkrybuj
         self._blokada = threading.Lock()  # jedno rozpoznawanie naraz: model siedzi w pamięci GPU
+        self.gotowy = transkrybuj is not None  # prawdziwy model: gotowy po rozgrzaniu
 
     def _funkcja(self) -> Callable[..., dict]:
         if self._transkrybuj is None:
@@ -83,13 +88,18 @@ class RozpoznawaczWhisper:
         if len(probki) == 0 or float(np.sqrt(np.mean(probki**2))) < PROG_CISZY:
             return ""
         with self._blokada:
-            wynik = self._funkcja()(
-                probki, path_or_hf_repo=self.model, language="pl",
-                condition_on_previous_text=False, initial_prompt="ARGUS, asystent.",
-            )
+            # bez initial_prompt: na szumie Whisper potrafi go po prostu powtórzyć
+            wynik = self._funkcja()(probki, path_or_hf_repo=self.model, language="pl", condition_on_previous_text=False)
+        segmenty = [s for s in wynik.get("segments") or [] if isinstance(s, dict)]
+        if segmenty and all(s.get("no_speech_prob", 0) > PROG_BRAKU_MOWY or s.get("avg_logprob", 0) < PROG_PEWNOSCI
+                            for s in segmenty):
+            return ""
         return oczysc_tekst(str(wynik.get("text", "")))
 
     def rozgrzej(self) -> None:
         """Ładuje model zawczasu (pierwsze zdanie nie czeka kilku sekund)."""
         t = np.arange(CZESTOTLIWOSC) / CZESTOTLIWOSC
-        self.rozpoznaj((0.1 * np.sin(2 * np.pi * 220 * t)).astype(np.float32))
+        try:
+            self.rozpoznaj((0.1 * np.sin(2 * np.pi * 220 * t)).astype(np.float32))
+        finally:
+            self.gotowy = True

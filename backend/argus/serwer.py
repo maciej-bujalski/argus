@@ -130,12 +130,23 @@ def utworz_aplikacje(
         """Surowe próbki float32 16 kHz mono -> tekst. Dźwięk nie opuszcza komputera."""
         if rozpoznawacz is None:
             raise HTTPException(status_code=404, detail="Lokalne rozpoznawanie mowy jest wyłączone.")
+        if not getattr(rozpoznawacz, "gotowy", True):
+            raise HTTPException(status_code=503, detail="Model mowy się ładuje, spróbuj za chwilę.")
         limit = CZESTOTLIWOSC * MAKS_SEKUND * 4
-        if int(request.headers.get("content-length") or 0) > limit:
-            raise HTTPException(status_code=413, detail=f"Nagranie jest za długie (max {MAKS_SEKUND} s).")
-        bajty = await request.body()
-        if len(bajty) > limit:
-            raise HTTPException(status_code=413, detail=f"Nagranie jest za długie (max {MAKS_SEKUND} s).")
+        za_dlugie = HTTPException(status_code=413, detail=f"Nagranie jest za długie (max {MAKS_SEKUND} s).")
+        try:
+            deklarowana = int(request.headers.get("content-length") or 0)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Zły nagłówek Content-Length.") from None
+        if deklarowana > limit:
+            raise za_dlugie
+        # czytamy po kawałku i przerywamy po limicie (nagłówek może kłamać albo go nie być)
+        bufor = bytearray()
+        async for kawalek in request.stream():
+            bufor += kawalek
+            if len(bufor) > limit:
+                raise za_dlugie
+        bajty = bytes(bufor)
         try:
             probki = dekoduj_pcm(bajty)
         except BladNagrania as e:

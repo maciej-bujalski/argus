@@ -131,3 +131,50 @@ def test_prawdziwy_whisper_rozpoznaje_polski(tmp_path):
                             check=True, capture_output=True).stdout
     tekst = RozpoznawaczWhisper().rozpoznaj(dekoduj_pcm(surowe))
     assert "godzina" in tekst.lower()
+
+
+# --- poprawki po przeglądzie etapu 5 ---
+
+def test_bez_podpowiedzi_dla_modelu():
+    wywolania = []
+    r = RozpoznawaczWhisper(transkrybuj=lambda probki, **kw: wywolania.append(kw) or {"text": "x"})
+    r.rozpoznaj(dekoduj_pcm(pcm()))
+    assert "initial_prompt" not in wywolania[0]
+
+
+def test_segmenty_bez_mowy_sa_odrzucane():
+    wynik = {"text": " Argus, coś.", "segments": [{"no_speech_prob": 0.9, "avg_logprob": -0.3}]}
+    r = RozpoznawaczWhisper(transkrybuj=lambda probki, **kw: wynik)
+    assert r.rozpoznaj(dekoduj_pcm(pcm())) == ""
+
+
+def test_niepewne_segmenty_sa_odrzucane():
+    wynik = {"text": " bla bla", "segments": [{"no_speech_prob": 0.2, "avg_logprob": -1.5}]}
+    assert RozpoznawaczWhisper(transkrybuj=lambda probki, **kw: wynik).rozpoznaj(dekoduj_pcm(pcm())) == ""
+
+
+@pytest.mark.parametrize("tekst", ["Dziękuję.", "Dzięki!", "Do zobaczenia."])
+def test_krotkie_uprzejmosci_zostaja(tekst):
+    assert oczysc_tekst(tekst) == tekst
+
+
+def test_api_zly_naglowek_dlugosci_to_400():
+    odp = klient(Udawany()).post("/api/rozpoznaj", content=pcm(), headers={"Content-Length": "abc"})
+    assert odp.status_code in (400, 413)
+
+
+def test_api_strumien_bez_dlugosci_jest_ucinany():
+    def kawalki():
+        for _ in range(40):
+            yield pcm(1.0)
+
+    odp = klient(Udawany()).post("/api/rozpoznaj", content=kawalki())
+    assert odp.status_code == 413
+
+
+def test_api_w_trakcie_ladowania_modelu_to_503():
+    class Laduje(Udawany):
+        gotowy = False
+
+    odp = klient(Laduje()).post("/api/rozpoznaj", content=pcm())
+    assert odp.status_code == 503 and "ładuje" in odp.json()["detail"]

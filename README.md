@@ -78,6 +78,8 @@ Bezpieczeństwo:
 Na Bieliku zadanie z trzema odczytami i zapisem notatki trwa około 50 s; małe modele czasem wybierają
 niepotrzebny krok albo piszą notatkę częściowo z własnej wiedzy, więc oś kroków pokazuje, skąd co pochodzi.
 
+![Widok Live w trybie demo: przykładowe zadania i narzędzia agenta](docs/live.png)
+
 ## Co jest w etapie 6
 
 Widok **Dane** i eksport do **Power BI**. ARGUS zapisuje o każdym pytaniu i zadaniu agenta same liczby
@@ -99,6 +101,8 @@ uv run python -m argus.eksport --demo   # syntetyczne dane demo -> powerbi/dane
 Tabele, relacje, miary DAX i strony raportu opisuje [powerbi/README.md](powerbi/README.md). W repo są tylko
 syntetyczne dane demo.
 
+![Widok Dane w trybie demo po kilku pytaniach](docs/dane.png)
+
 ## Co jest w etapie 7
 
 Widok **Miasto**: świat wiedzy jako miasto 3D (three.js przez react-three-fiber). Dzielnica to obszar
@@ -108,6 +112,8 @@ Dokumenty z jednego folderu stoją obok siebie. W środku stoi wieża ARGUS-a, a
 internetu, z wieży leci tam dron: czerwony w trakcie kroku, przerywana linia po nim. Kliknięcie
 budynku pokazuje dokument w podglądzie. Układ liczy czysta funkcja `ukladMiasta` (testy: brak nakładania,
 budynki w swojej dzielnicy, powtarzalność).
+
+![Widok Miasto w trybie demo: trzy dzielnice, wieża ARGUS i antena internetu](docs/miasto.png)
 
 ## Co jest w etapie 5
 
@@ -427,11 +433,12 @@ cd frontend && npx playwright test   # testy e2e w Chromium (albo: make e2e)
 
 Testy backendu domyślnie pomijają testy z markerem `model` (wymagają pobranego modelu): `uv run pytest -m model`.
 
-Zestawy: 395 testów backendu (pytest), 75 testów jednostkowych frontendu (vitest) i 10 testów e2e (Playwright).
+Zestawy: 643 testy backendu (pytest), 159 testów jednostkowych frontendu (vitest) i 15 testów e2e (Playwright).
 
 Testy e2e same startują backend z atrapą i Vite na osobnych portach (8766/8767 i 5181/5182), więc nie
 przeszkadzają włączonemu `make dev`. Zrzuty i GIF do README
-(`docs/rdzen.png`, `docs/siec.png`, `docs/demo.gif`; tryb demo, GIF wymaga `ffmpeg`): `cd frontend && npm run zrzut`.
+(`docs/rdzen.png`, `docs/siec.png`, `docs/live.png`, `docs/miasto.png`, `docs/dane.png`, `docs/demo.gif`;
+tryb demo, GIF wymaga `ffmpeg`): `cd frontend && npm run zrzut`.
 
 ## Struktura
 

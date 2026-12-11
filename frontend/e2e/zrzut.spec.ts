@@ -7,7 +7,8 @@ import { STRONA } from './pomocnicze'
 
 // Uruchamiany na żądanie: npm run zrzut (domyślnie `npx playwright test` go pomija).
 // Backend startuje w trybie demo z atrapą, więc w obrazach są tylko wymyślone dane „Ady Nowak”.
-// Powstają: docs/rdzen.png, docs/siec.png i docs/demo.gif (GIF wymaga `ffmpeg` w PATH).
+// Powstają: docs/rdzen.png, docs/siec.png, docs/live.png, docs/miasto.png, docs/dane.png
+// i docs/demo.gif (GIF wymaga `ffmpeg` w PATH).
 const PYTANIE = 'Jakie mam wyniki modeli dla rowerów?'
 const POLE = 'Wydaj polecenie albo powiedz „Argus”…'
 
@@ -20,7 +21,22 @@ async function zapytaj(page: Page, tekst: string) {
   const pole = page.getByPlaceholder(POLE)
   await pole.fill(tekst)
   await pole.press('Enter')
-  await expect(page.locator('.odp')).toContainText('Wszystkie systemy działają w normie.', { timeout: 40_000 })
+  // atrapa losuje jedną z gotowych odpowiedzi, więc czekamy na koniec strumienia, nie na konkretne zdanie
+  await expect(page.locator('.odp')).not.toHaveText('', { timeout: 40_000 })
+  await expect(page.locator('.podpis-rdzenia b')).toHaveText('Czuwanie', { timeout: 90_000 })
+  // HUD dopisuje tekst po literze jeszcze po końcu strumienia (przy programowym WebGL bardzo wolno);
+  // każda odpowiedź atrapy kończy się kropką albo pytajnikiem, a w trybie demo potem odnośnikami do źródeł
+  const odp = page.locator('.odp')
+  await expect(odp).toHaveText(/[.?]\s*(\d+\s*)*▍?$/, { timeout: 120_000 })
+  let poprzedni = ''
+  await expect
+    .poll(async () => {
+      const teraz = (await odp.textContent()) ?? ''
+      const stoi = teraz === poprzedni && /[.?\d]\s*▍?$/.test(teraz)
+      poprzedni = teraz
+      return stoi
+    }, { timeout: 120_000, intervals: [4000] })
+    .toBe(true)
 }
 
 async function przejdzDoSieci(page: Page) {
@@ -56,6 +72,55 @@ test('zrzut ekranu Sieci do README', async ({ browser }) => {
   await wybierzByt(page, 'wyniki-modeli', 'wyniki-modeli.md')
   await page.waitForTimeout(1500) // układ i podświetlenie
   await page.screenshot({ path: '../docs/siec.png', timeout: 170_000 })
+  await kontekst.close()
+})
+
+async function otworzWidok(page: Page, zakladka: string) {
+  const przycisk = page.getByRole('button', { name: new RegExp(zakladka) })
+  await przycisk.click()
+  await expect(przycisk).toHaveAttribute('aria-pressed', 'true')
+}
+
+test('zrzut ekranu Live do README', async ({ browser }) => {
+  test.setTimeout(180_000)
+  const kontekst = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
+  const page = await kontekst.newPage()
+  await czekajNaRdzen(page)
+  await otworzWidok(page, 'Live')
+  await expect(page.getByRole('heading', { name: 'Do czego służy Live' })).toBeVisible()
+  await expect(page.locator('.narzedzia-agenta li')).toHaveCount(5)
+  await page.locator('.siec-przyklady button').first().click()
+  await page.waitForTimeout(800)
+  await page.screenshot({ path: '../docs/live.png', timeout: 170_000 })
+  await kontekst.close()
+})
+
+test('zrzut ekranu Miasta do README', async ({ browser }) => {
+  test.setTimeout(180_000)
+  const kontekst = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
+  const page = await kontekst.newPage()
+  await czekajNaRdzen(page)
+  await otworzWidok(page, 'Miasto')
+  await expect(page.locator('.miasto canvas')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('.opis-miasta .miasto-legenda li')).toHaveCount(3)
+  await page.waitForTimeout(3000) // pierwsze klatki sceny i ustawienie kamery
+  await page.screenshot({ path: '../docs/miasto.png', timeout: 170_000 })
+  await kontekst.close()
+})
+
+test('zrzut ekranu Danych do README', async ({ browser }) => {
+  test.setTimeout(180_000)
+  const kontekst = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
+  const page = await kontekst.newPage()
+  await czekajNaRdzen(page)
+  // kilka pytań, żeby liczniki i wykres nie były puste
+  await zapytaj(page, PYTANIE)
+  await zapytaj(page, 'Co nowego w rowerach miejskich?')
+  await otworzWidok(page, 'Dane')
+  await expect(page.locator('.kafel')).toHaveCount(4)
+  await expect(page.locator('.wykres .slupek')).toHaveCount(30)
+  await page.waitForTimeout(1000)
+  await page.screenshot({ path: '../docs/dane.png', timeout: 170_000 })
   await kontekst.close()
 })
 

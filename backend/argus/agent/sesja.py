@@ -38,6 +38,7 @@ class SesjaAgenta:
         self._agent: Agent | None = None
         self._zadanie: asyncio.Task | None = None
         self._prosby: dict[str, concurrent.futures.Future] = {}
+        self._id_zadania = ""
 
     @property
     def trwa(self) -> bool:
@@ -68,19 +69,31 @@ class SesjaAgenta:
         self._agent = Agent(lambda: mozg, self.narzedzia(), zgoda=self._zgoda_z_watku(petla), audyt=self.audyt)
 
         def zdarzenie(e: dict) -> None:
+            if e.get("typ") == "zadanie_start":
+                self._id_zadania = e["id"]
             try:
                 asyncio.run_coroutine_threadsafe(self.wyslij(e), petla).result(timeout=10)
             except Exception:  # noqa: BLE001 - zamknięte połączenie albo pętla: agent i tak kończy
                 pass
 
         self._zadanie = asyncio.create_task(asyncio.to_thread(self._agent.wykonaj, tekst, zdarzenie))
+        self._zadanie.add_done_callback(self._po_zadaniu)
         await asyncio.sleep(0)
+
+    def _po_zadaniu(self, zadanie: asyncio.Task) -> None:
+        """Ostatnia linia obrony: wątek agenta padł bez zdarzenia końca (HUD nie może czekać w nieskończoność)."""
+        if zadanie.cancelled() or zadanie.exception() is None:
+            return
+        logger.error("Wątek agenta zakończył się wyjątkiem", exc_info=zadanie.exception())
+        asyncio.ensure_future(self.wyslij({"typ": "zadanie_blad", "id": self._id_zadania, "tekst": "Agent przestał działać."}))
 
     def _zgoda_z_watku(self, petla: asyncio.AbstractEventLoop):
         def zgoda(id_zadania: str, nr: int, narzedzie: Narzedzie, argumenty: dict) -> bool:
             id_prosby = f"{id_zadania}-{nr}"
             przyszla: concurrent.futures.Future = concurrent.futures.Future()
             self._prosby[id_prosby] = przyszla
+            if self._agent is not None and self._agent._przerwano.is_set():
+                przyszla.set_result(False)  # Stop przyszedł, zanim prośba została zarejestrowana
             prosba = {"typ": "zgoda_prosba", "id": id_prosby, "zadanie": id_zadania, "krok": nr,
                       "narzedzie": narzedzie.nazwa, "argumenty": argumenty, "opis": narzedzie.opis}
             try:
@@ -113,4 +126,5 @@ class SesjaAgenta:
         """Zerwane połączenie: zatrzymujemy agenta i czekamy na wątek."""
         await self.stop()
         if self._zadanie is not None:
-            await asyncio.gather(self._zadanie, return_exceptions=True)
+            # wątek może czekać na model (do LIMIT_CZASU_S): nie trzymamy zamykania połączenia w nieskończoność
+            await asyncio.wait({self._zadanie}, timeout=5)

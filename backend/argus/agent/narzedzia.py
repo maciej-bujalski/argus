@@ -6,6 +6,7 @@ awaria HTTP), zgłaszamy jako `BladNarzedzia` z krótkim komunikatem po polsku.
 """
 
 import html.parser
+import http.client
 import ipaddress
 import json
 import os
@@ -49,22 +50,13 @@ class Narzedzie:
 def _publiczne(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
-    return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
-                or ip.is_multicast or ip.is_unspecified)
+    # is_global zamiast listy wykluczeń: odrzuca też np. 100.64.0.0/10 (CGNAT, Tailscale), którego
+    # is_private nie łapie
+    return ip.is_global and not ip.is_multicast
 
 
-def adres_publiczny(url: str, rozwiaz=socket.getaddrinfo) -> None:
-    """Przepuszcza tylko https do hosta, którego KAŻDY adres IP jest publiczny."""
-    try:
-        czesci = urllib.parse.urlsplit(url)
-        host = czesci.hostname
-        port = czesci.port or 443
-    except ValueError:
-        raise BladNarzedzia("Niepoprawny adres URL.") from None
-    if czesci.scheme != "https":
-        raise BladNarzedzia("Dozwolone są tylko adresy https://.")
-    if not host:
-        raise BladNarzedzia("Adres URL nie zawiera nazwy hosta.")
+def adresy_publiczne(host: str, port: int, rozwiaz=socket.getaddrinfo) -> list[str]:
+    """Adresy IP hosta; błąd, jeśli którykolwiek nie jest publiczny."""
     try:
         adresy = [ipaddress.ip_address(host)]
     except ValueError:
@@ -80,6 +72,22 @@ def adres_publiczny(url: str, rozwiaz=socket.getaddrinfo) -> None:
             raise BladNarzedzia("Nie udało się znaleźć serwera o tej nazwie.")
     if not all(_publiczne(ip) for ip in adresy):
         raise BladNarzedzia("Adres wskazuje na sieć prywatną lub zarezerwowaną, więc jest zablokowany.")
+    return [str(ip) for ip in adresy]
+
+
+def adres_publiczny(url: str, rozwiaz=socket.getaddrinfo) -> None:
+    """Przepuszcza tylko https do hosta, którego KAŻDY adres IP jest publiczny."""
+    try:
+        czesci = urllib.parse.urlsplit(url)
+        host = czesci.hostname
+        port = czesci.port or 443
+    except ValueError:
+        raise BladNarzedzia("Niepoprawny adres URL.") from None
+    if czesci.scheme != "https":
+        raise BladNarzedzia("Dozwolone są tylko adresy https://.")
+    if not host:
+        raise BladNarzedzia("Adres URL nie zawiera nazwy hosta.")
+    adresy_publiczne(host, port, rozwiaz)
 
 
 class _Przekierowania(urllib.request.HTTPRedirectHandler):
@@ -93,8 +101,38 @@ class _Przekierowania(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+class PolaczenieZPrzypieciem(http.client.HTTPSConnection):
+    """Łączy się z adresem IP sprawdzonym w tej samej chwili (nazwa rozwiązana raz).
+
+    Bez tego DNS mógłby przy sprawdzeniu oddać adres publiczny, a przy łączeniu 127.0.0.1
+    (DNS rebinding). Certyfikat i SNI nadal dotyczą nazwy hosta.
+    """
+
+    def __init__(self, host, *, rozwiaz=socket.getaddrinfo, **kw):
+        super().__init__(host, **kw)
+        self._rozwiaz = rozwiaz
+
+    def connect(self):
+        ip = adresy_publiczne(self.host, self.port, self._rozwiaz)[0]
+        gniazdo = socket.create_connection((ip, self.port), self.timeout)
+        self.sock = self._context.wrap_socket(gniazdo, server_hostname=self.host)
+
+
+class _HttpsZPrzypieciem(urllib.request.HTTPSHandler):
+    def __init__(self, rozwiaz=socket.getaddrinfo) -> None:
+        super().__init__()
+        self._rozwiaz = rozwiaz
+
+    def https_open(self, req):
+        rozwiaz = self._rozwiaz
+        return self.do_open(lambda host, **kw: PolaczenieZPrzypieciem(host, rozwiaz=rozwiaz, **kw), req,
+                            context=self._context)
+
+
 def domyslny_http(rozwiaz=socket.getaddrinfo) -> Http:
-    opener = urllib.request.build_opener(_Przekierowania(rozwiaz))
+    # ProxyHandler({}): bez proxy ze zmiennych środowiskowych (połączenie musi iść tam, gdzie sprawdziliśmy)
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), _HttpsZPrzypieciem(rozwiaz), _Przekierowania(rozwiaz))
 
     def get(url: str) -> tuple[int, str, bytes]:
         zadanie = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})

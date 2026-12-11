@@ -251,3 +251,28 @@ def test_powtorzone_wywolanie_nie_jest_wykonywane_ponownie():
     assert wywolania == [("szukaj", {"fraza": "x"})]
     assert "już" in mozg.prompty[2]
     assert [k["status"] for k in z if k["typ"] == "zadanie_krok"][-1] == "blad"
+
+
+def test_nieoczekiwany_blad_mozgu_tez_konczy_zadanie_zdarzeniem():
+    mozg = Skrypt([KeyError("choices")])
+    wynik, z = uruchom(agent(mozg))
+    assert wynik is None
+    assert z[-1]["typ"] == "zadanie_blad" and "choices" not in z[-1]["tekst"]
+
+
+def test_awaria_zapisu_audytu_nie_przerywa_zadania():
+    class ZepsutyAudyt:
+        def zapisz(self, wpis):
+            raise OSError("dysk pełny")
+
+    mozg = Skrypt([krok("szukaj", fraza="x"), krok(odpowiedz="ok")])
+    wynik, _ = uruchom(agent(mozg, audyt=ZepsutyAudyt()))
+    assert wynik == "ok"
+
+
+def test_stop_przed_startem_nie_ginie():
+    mozg = Skrypt([krok("szukaj", fraza="x"), krok(odpowiedz="ok")])
+    a = agent(mozg)
+    a.przerwij()
+    wynik, z = uruchom(a)
+    assert wynik is None and z[-1]["typ"] == "zadanie_blad"

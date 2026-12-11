@@ -145,3 +145,18 @@ def test_bez_narzedzi_agent_niedostepny():
         ws.send_json({"typ": "zadanie", "tekst": "x"})
         z = do_typu(ws, "blad")
     assert "Agent" in z[-1]["tekst"]
+
+
+def test_padniety_watek_agenta_konczy_zadanie_w_hud(monkeypatch):
+    from argus.agent import petla
+
+    def wybuch(self, zadanie, zdarzenie):
+        zdarzenie({"typ": "zadanie_start", "id": "abc", "tekst": zadanie})
+        raise SystemError("awaria")
+
+    monkeypatch.setattr(petla.Agent, "wykonaj", wybuch)
+    k = klient([])
+    with polacz(k) as ws:
+        ws.send_json({"typ": "zadanie", "tekst": "x"})
+        z = do_typu(ws, "zadanie_blad")
+    assert z[-1] == {"typ": "zadanie_blad", "id": "abc", "tekst": "Agent przestał działać."}

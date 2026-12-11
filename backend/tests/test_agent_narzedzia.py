@@ -240,3 +240,38 @@ def test_html_na_tekst():
     assert "Ala ma kota" in t
     assert t.splitlines()[-2:] == ["Drugi", "wiersz"]
     assert "\n\n\n" not in t
+
+
+# --- poprawki po przeglądzie etapu 4 ---
+
+@pytest.mark.parametrize("ip", ["100.64.0.1", "100.100.100.200", "198.18.0.1", "192.0.2.5"])
+def test_zakresy_niepubliczne_spoza_is_private_sa_blokowane(ip):
+    with pytest.raises(BladNarzedzia):
+        adres_publiczny(f"https://{ip}/")
+
+
+def test_polaczenie_laczy_sie_z_adresem_sprawdzonym_teraz(monkeypatch):
+    """Rebinding: drugie rozwiązanie nazwy dałoby 127.0.0.1, ale łączymy się z tym, co sprawdziliśmy."""
+    from argus.agent import narzedzia as n
+
+    odpowiedzi = iter([[(None, None, None, None, ("93.184.216.34", 443))],
+                       [(None, None, None, None, ("127.0.0.1", 443))]])
+    polaczenia = []
+    monkeypatch.setattr(n.socket, "create_connection", lambda adres, timeout=None: polaczenia.append(adres) or object())
+
+    class Kontekst:
+        def wrap_socket(self, gniazdo, server_hostname):
+            polaczenia.append(server_hostname)
+            return gniazdo
+
+    pol = n.PolaczenieZPrzypieciem("example.com", rozwiaz=lambda *a, **k: next(odpowiedzi), context=Kontekst())
+    pol.connect()
+    assert polaczenia == [("93.184.216.34", 443), "example.com"]
+
+
+def test_polaczenie_odmawia_gdy_nazwa_wskazuje_na_siec_prywatna():
+    from argus.agent import narzedzia as n
+
+    pol = n.PolaczenieZPrzypieciem("zly.example", rozwiaz=lambda *a, **k: [(None, None, None, None, ("10.0.0.1", 443))])
+    with pytest.raises(BladNarzedzia):
+        pol.connect()

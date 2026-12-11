@@ -150,6 +150,11 @@ export default function App() {
     return () => clearInterval(id)
   }, [])
 
+  // Prośba o zgodę jest tylko w widoku Live: przełączamy tam, żeby nie przepadła po cichu
+  const idProsby = p.prosba?.id
+  useEffect(() => {
+    if (idProsby) setWidok('live')
+  }, [idProsby])
   const zadanieTrwa = p.zadanie?.status === 'trwa'
   const wolnePole = widok === 'live' ? polaczony && !zadanieTrwa : wolny
   const wyslij = (e: FormEvent) => {

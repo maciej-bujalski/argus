@@ -121,6 +121,14 @@ class Agent:
         if mozg is not None:
             mozg.przerwij()
 
+    def _audytuj(self, wpis: dict) -> None:
+        if self.audyt is None:
+            return
+        try:
+            self.audyt.zapisz(wpis)
+        except OSError:
+            logger.exception("Nie udało się zapisać dziennika audytu")
+
     def _prompt(self, zadanie: str, historia: list[tuple[Krok, str]], uwaga: str = "") -> str:
         prompt = INSTRUKCJA.format(narzedzia=_opis_narzedzi(list(self.narzedzia.values())), zadanie=zadanie)
         for nr, (krok, obserwacja) in enumerate(historia, start=1):
@@ -176,7 +184,8 @@ class Agent:
 
     def wykonaj(self, zadanie: str, zdarzenie: Callable[[dict], None]) -> str | None:
         """Wykonuje zadanie, wysyłając zdarzenia do HUD-a; zwraca odpowiedź albo None przy błędzie."""
-        self._przerwano.clear()
+        # Bez czyszczenia _przerwano: Stop wysłany tuż po zleceniu (zanim wątek ruszy) nie może przepaść.
+        # Każde zadanie ma własny obiekt Agent (SesjaAgenta tworzy go przy zleceniu).
         id_zadania = uuid.uuid4().hex[:8]
         start = time.monotonic()
         zdarzenie({"typ": "zadanie_start", "id": id_zadania, "tekst": zadanie})
@@ -184,6 +193,8 @@ class Agent:
         try:
             mozg = self._mozg = self.fabryka_mozgu()
             for nr in range(1, self.maks_krokow + 1):
+                if self._przerwano.is_set():
+                    raise BladAgenta("Przerwano zadanie.")
                 krok = self._nastepny_krok(mozg, zadanie, historia)
                 if self._przerwano.is_set():
                     raise BladAgenta("Przerwano zadanie.")
@@ -197,16 +208,19 @@ class Agent:
                 zdarzenie({**wspolne, "status": "czeka" if narzedzie and narzedzie.ryzykowne else "trwa", "wynik": ""})
                 status, obserwacja, zgoda = self._wykonaj_narzedzie(id_zadania, nr, krok, historia)
                 zdarzenie({**wspolne, "status": status, "wynik": obserwacja[:MAKS_WYNIKU_HUD]})
-                if self.audyt is not None:
-                    self.audyt.zapisz({"zadanie": id_zadania, "zadanie_tekst": zadanie, "krok": nr,
-                                       "narzedzie": krok.narzedzie, "argumenty": krok.argumenty, "status": status,
-                                       "zgoda": zgoda, "wynik": obserwacja})
+                self._audytuj({"zadanie": id_zadania, "zadanie_tekst": zadanie, "krok": nr,
+                               "narzedzie": krok.narzedzie, "argumenty": krok.argumenty, "status": status,
+                               "zgoda": zgoda, "wynik": obserwacja})
                 historia.append((krok, obserwacja))
                 if self._przerwano.is_set():
                     raise BladAgenta("Przerwano zadanie.")
             raise BladAgenta(f"Zadanie przekroczyło limit {self.maks_krokow} kroków. Spróbuj je podzielić.")
         except (BladAgenta, BladMozgu) as blad:
             zdarzenie({"typ": "zadanie_blad", "id": id_zadania, "tekst": str(blad)})
+            return None
+        except Exception:  # noqa: BLE001 - HUD musi dostać koniec zadania, inaczej pole zostanie zablokowane
+            logger.exception("Nieoczekiwany błąd agenta")
+            zdarzenie({"typ": "zadanie_blad", "id": id_zadania, "tekst": "Nieoczekiwany błąd agenta. Spróbuj ponownie."})
             return None
         finally:
             self._mozg = None

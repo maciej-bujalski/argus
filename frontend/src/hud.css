@@ -565,3 +565,21 @@ nav button[data-etap]:hover::after { content: attr(data-etap); position: absolut
   .kafle { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) { .dane-siatka { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- widok Miasto (etap 7) ---------- */
+.miasto { position: absolute; left: 346px; right: 346px; top: 92px; bottom: 236px; z-index: 3; border: 1px solid var(--cyjan-ss); background: #010307; }
+@media (max-width: 1250px) { .miasto { left: 296px; right: 296px; } }
+.miasto canvas { display: block; }
+.miasto-etykieta { pointer-events: none; white-space: nowrap; text-align: center; display: grid; }
+.miasto-etykieta b { font-family: var(--sans); font-weight: 700; font-size: 12px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--cyjan-j); text-shadow: 0 0 8px rgba(79, 214, 255, 0.6); }
+.miasto-etykieta small { font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; color: var(--tekst-s); }
+.wieza-et b { color: #ff8394; text-shadow: 0 0 8px rgba(255, 41, 68, 0.6); }
+.budynek-et { padding: 3px 8px; background: rgba(3, 10, 18, 0.9); border-left: 2px solid var(--cyjan); }
+.budynek-et b { letter-spacing: 0.06em; text-transform: none; font-size: 13px; color: #eaf8ff; }
+.miasto-legenda { list-style: none; display: grid; gap: 4px; margin-top: 4px; }
+.miasto-legenda li { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 8px; font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--tekst); }
+.miasto-legenda i { width: 8px; height: 8px; background: var(--k); box-shadow: 0 0 6px var(--k); }
+.miasto-legenda em { font-style: normal; color: var(--cyjan-j); }
+@media (max-width: 1100px) {
+  .miasto { grid-area: rdzen; position: relative; left: auto; right: auto; top: auto; bottom: auto; height: 62vh; min-height: 360px; }
+}

@@ -14,19 +14,20 @@ import { FiltrySieci, WybranyByt } from './siec/Panele'
 import { RODZAJE } from './siec/graf'
 import Live, { NARZEDZIA, NarzedziaAgenta } from './live/Live'
 import Dane, { EksportPowerBI, useMetryki } from './dane/Dane'
+import Miasto, { OpisMiasta } from './miasto/Miasto'
 
 const godzina = () => new Date().toLocaleTimeString('pl-PL')
 const BRAK = '—'
 const MAX_WPISOW = 9
 
-type Widok = 'rdzen' | 'siec' | 'live' | 'dane'
+type Widok = 'rdzen' | 'siec' | 'live' | 'dane' | 'miasto'
 
 // Zakładki z dalszych etapów: nieaktywne, podpis pokazuje się po najechaniu
 const ZAKLADKI: { nazwa: string; etap: number | null; widok?: Widok }[] = [
   { nazwa: 'Rdzeń', etap: null, widok: 'rdzen' },
   { nazwa: 'Sieć', etap: null, widok: 'siec' },
   { nazwa: 'Live', etap: null, widok: 'live' },
-  { nazwa: 'Miasto', etap: 7 },
+  { nazwa: 'Miasto', etap: null, widok: 'miasto' },
   { nazwa: 'Dane', etap: null, widok: 'dane' },
 ]
 const WSZYSTKIE_RODZAJE: ReadonlySet<string> = new Set(RODZAJE.map((r) => r.rodzaj))
@@ -57,6 +58,7 @@ export default function App() {
   const metryki = useMetryki(polaczony && widok === 'dane')
   const [rodzaje, setRodzaje] = useState<ReadonlySet<string>>(WSZYSTKIE_RODZAJE)
   const [wybranyByt, setWybranyByt] = useState<string | null>(null)
+  const [wybranyBudynek, setWybranyBudynek] = useState<string | null>(null)
   const [wszystkiePowiazania, setWszystkiePowiazania] = useState(false)
   const przelaczRodzaj = useCallback((r: RodzajBytu) => {
     setRodzaje((stare) => {
@@ -178,7 +180,7 @@ export default function App() {
     ['Graf wiedzy', graf ? 'ok' : 'off', graf ? `${liczba(graf.byty.length)} ${odmiana(graf.byty.length, ['byt', 'byty', 'bytów'])}` : BRAK],
     ['Internet', 'ok', 'wiki, www'],
     ['Agent zadań', 'ok', `${NARZEDZIA.length} narz.`],
-    ['Miasto 3D', 'off', 'etap 7'],
+    ['Miasto 3D', graf ? 'ok' : 'off', graf ? 'z grafu' : BRAK],
   ]
   const aktywneModuly = moduly.filter((m) => m[1] === 'ok').length
 
@@ -188,6 +190,7 @@ export default function App() {
   return (
     <div className={`app stan-${stan} widok-${widok}`}>
       {widok === 'rdzen' && <div className="scena"><Scena stan={stan} wezly={wezly} fokus={wezel?.id ?? null} /></div>}
+      {widok === 'miasto' && <Miasto dane={graf} stanGrafu={stanGrafu} zrodla={zrodla} zadanie={p.zadanie} wybrany={wybranyBudynek} onWybierz={setWybranyBudynek} />}
       {widok === 'dane' && <Dane dane={metryki.dane} blad={metryki.blad} />}
       {widok === 'live' && <Live zadanie={p.zadanie} prosba={p.prosba} onZgoda={p.zgoda} onPrzyklad={setPole} />}
       {widok === 'siec' && <Siec dane={graf} stanGrafu={stanGrafu} onPonow={ponowGraf} rodzaje={rodzaje} wszystkiePowiazania={wszystkiePowiazania} wybrany={wybranyByt} onWybierz={setWybranyByt} zrodla={zrodla} />}
@@ -200,7 +203,7 @@ export default function App() {
           <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" /><circle cx="20" cy="20" r="11" className="l2" /><path d="M12 15h16l-8 14z" /></svg>
           <div>
             <h1>A.R.G.U.S</h1>
-            <p>Lokalny rdzeń · etap 6 · <span className="mig">●</span> {polaczony ? 'online' : 'offline'}</p>
+            <p>Lokalny rdzeń · etap 7 · <span className="mig">●</span> {polaczony ? 'online' : 'offline'}</p>
           </div>
         </div>
         <nav>
@@ -276,7 +279,12 @@ export default function App() {
             <Luk wartosc={Math.min(wymiany / 20, 1)} tekst={liczba(wymiany)} etykieta="wymiany" />
           </div>
         </Panel>
-        {widok === 'dane' ? (
+        {widok === 'miasto' ? (
+          <OpisMiasta dane={graf} wybrany={wybranyBudynek} onPodglad={(id) => {
+            const byt = graf?.byty.find((b) => b.id === id)
+            if (byt) setOtwarte(zrodloDokumentu(byt))
+          }} />
+        ) : widok === 'dane' ? (
           <EksportPowerBI />
         ) : widok === 'live' ? (
           <NarzedziaAgenta />

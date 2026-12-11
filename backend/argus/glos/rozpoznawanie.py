@@ -237,4 +237,6 @@ class RozpoznawaczGroq:
         if cisza(probki):
             return ""
         wynik = self._wyslij(wav_z_probek(probki))
+        if not isinstance(wynik, dict):
+            raise BladRozpoznawania("Groq zwrócił nieoczekiwaną odpowiedź.")
         return oczysc_tekst(str(wynik.get("text", "")))

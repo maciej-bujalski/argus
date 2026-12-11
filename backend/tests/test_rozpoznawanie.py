@@ -280,3 +280,9 @@ def test_api_blad_rozpoznawania_to_502():
     r = klient(Pada()).post("/api/rozpoznaj", content=pcm())
     assert r.status_code == 502
     assert r.json()["detail"] == "Groq nie odpowiada."
+
+
+@pytest.mark.parametrize("odpowiedz", [["lista"], "tekst", None])
+def test_groq_dziwna_odpowiedz_to_blad_rozpoznawania(odpowiedz):
+    with pytest.raises(BladRozpoznawania, match="Groq"):
+        RozpoznawaczGroq("klucz", wyslij=lambda wav: odpowiedz).rozpoznaj(dekoduj_pcm(pcm()))

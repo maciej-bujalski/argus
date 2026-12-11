@@ -1,15 +1,17 @@
 # ARGUS
 
 Osobisty asystent, który ma znać „mój świat”: projekty, notatki, dokumenty, plany. Rozmawiasz z nim tekstem
-(albo głosem w Chrome), a on odpowiada na bieżąco i pokazuje na ekranie, o czym myśli. Interfejs to HUD
+albo głosem (Whisper na tym komputerze), a on odpowiada na bieżąco i pokazuje na ekranie, o czym myśli. Interfejs to HUD
 w klimacie filmowych interfejsów science fiction: świecący rdzeń, wokół niego węzły wiedzy, panele z danymi.
 
 ![Demo: pytanie w Rdzeniu, źródła odpowiedzi i ich podświetlenie w Sieci](docs/demo.gif)
 
 ![Widok Rdzeń w trybie demo](docs/rdzen.png)
 
-Wersja 0.1: to, co działa po etapach 1–3, i plan reszty. Nagranie i zrzuty pochodzą z trybu demo
-(wymyślone dokumenty, atrapa zamiast modelu).
+Wersja 0.1. Działa: rozmowa z dokumentami ze źródłami (Rdzeń), graf wiedzy (Sieć), agent z bramką zgód (Live),
+miasto 3D z grafu (Miasto), metryki z eksportem do Power BI (Dane), lokalne rozpoznawanie mowy, kolejka
+darmowych modeli w chmurze albo model lokalny (Bielik w Ollamie) oraz telefon i tablet jako aplikacja w sieci
+domowej. Nagranie i zrzuty pochodzą z trybu demo (wymyślone dokumenty, atrapa zamiast modelu).
 
 ## Co jest w etapie 1
 
@@ -529,5 +531,5 @@ odpowiedzi), `zadanie` (`tekst`: zadanie dla agenta), `zgoda` (`id`, `decyzja`: 
 5. **Głos lokalny** (rozpoznawanie gotowe): Whisper na tym komputerze, słowo budzące; własny głos później.
 6. **Dane** (gotowe): metryki użycia, widok Dane, eksport do Power BI.
 7. **Miasto** (gotowe): widok 3D generowany z grafu wiedzy, drony agenta.
-8. **Mózg lokalny:** Ollama jako pełnoprawna alternatywa dla Claude (podstawa jest: `--mozg ollama`).
+8. **Mózg lokalny** (w toku): Bielik w Ollamie i kolejka darmowych modeli (`--mozg router`) już działają; dalej własny głos ARGUS-a.
 9. **Wydanie 1.0:** aplikacja desktopowa i pełna dokumentacja.

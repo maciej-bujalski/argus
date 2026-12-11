@@ -1,0 +1,6 @@
+﻿mozg,etykieta,opis,lokalny
+lokalny,Lokalny,"cytuje Twoje dokumenty, bez modelu językowego",1
+router,Darmowe,"darmowe modele w chmurze po kolei, przy wyczerpanym limicie przełącza na następny; Twoje dokumenty trafiają tylko do Groqa albo Bielika",0
+ollama,Bielik,"model językowy na tym komputerze (Ollama), bez limitów i internetu",1
+claude,Claude,"model w chmurze Anthropic, zużywa limit subskrypcji",0
+atrapa,Atrapa,"gotowe zdania, do testów",1

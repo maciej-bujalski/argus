@@ -76,7 +76,28 @@ Bezpieczeństwo:
 Na Bieliku zadanie z trzema odczytami i zapisem notatki trwa około 50 s; małe modele czasem wybierają
 niepotrzebny krok albo piszą notatkę częściowo z własnej wiedzy, więc oś kroków pokazuje, skąd co pochodzi.
 
-Czego jeszcze nie ma: lokalnego głosu, widoków Dane i Miasto.
+## Co jest w etapie 6
+
+Widok **Dane** i eksport do **Power BI**. ARGUS zapisuje o każdym pytaniu i zadaniu agenta same liczby
+(czas, mózg, czas odpowiedzi, liczba źródeł, trafność, długości, narzędzia i statusy kroków) w
+`~/.argus/metryki.sqlite`. **Bez treści pytań i odpowiedzi.** Widok Dane pokazuje:
+- KPI z 7 dni: pytania, mediana i p90 czasu odpowiedzi, trafienie w świat (odsetek pytań ze źródłami),
+  zadania wykonane;
+- pytania dziennie z 30 dni (po najechaniu dzień i liczba; pod wykresem tabela);
+- czas odpowiedzi wg mózgu, użycie narzędzi agenta (z odmowami i błędami), dokumenty wg obszaru i typu.
+
+Eksport w modelu gwiazdy (CSV, UTF-8 z BOM):
+
+```bash
+cd backend
+uv run python -m argus.eksport          # Twoje dane -> ~/.argus/eksport (prywatne, poza repo)
+uv run python -m argus.eksport --demo   # syntetyczne dane demo -> powerbi/dane
+```
+
+Tabele, relacje, miary DAX i strony raportu opisuje [powerbi/README.md](powerbi/README.md). W repo są tylko
+syntetyczne dane demo.
+
+Czego jeszcze nie ma: lokalnego głosu i widoku Miasto.
 
 ## Pamięć wiedzy
 
@@ -360,6 +381,8 @@ backend/argus/
   swiat.py      model świata i dobór fokusu
   demo.py       generator świata demo
   osobowosc.py  instrukcja systemowa dla modelu
+  metryki.py    metryki użycia (etap 6): pytania i zadania jako liczby w ~/.argus/metryki.sqlite
+  eksport.py    eksport do Power BI (model gwiazdy w CSV) i syntetyczne dane demo
   agent/        agent (etap 4):
     narzedzia.py   narzędzia, ochrona przed SSRF, HTML na tekst
     petla.py       pętla kroków (JSON), parsowanie, limit kroków
@@ -389,6 +412,7 @@ frontend/src/
   polaczenie.ts WebSocket, ponowne łączenie, reduktor zdarzeń
   glos.ts       rozpoznawanie i synteza mowy
   hud/Zrodla.tsx panel źródeł odpowiedzi i podgląd dokumentu
+  dane/Dane.tsx widok Dane: kafle KPI i wykresy SVG z /api/metryki
   live/Live.tsx widok Live: oś kroków agenta, prośba o zgodę, panel narzędzi
   siec/         widok Sieć (Sigma): graf.ts (logika), Siec.tsx (płótno), Panele.tsx (filtry, wybrany byt)
 frontend/e2e/   testy Playwright
@@ -417,7 +441,8 @@ Z serwera do przeglądarki:
 | `zadanie_koniec` | `id`, `odpowiedz`, `kroki`, `czas_s` | zadanie wykonane |
 | `zadanie_blad` | `id`, `tekst` | zadanie przerwane (limit kroków, błąd modelu, zatrzymanie) |
 
-Poza WebSocketem: `GET /api/graf` zwraca graf wiedzy (`byty`, `relacje`, `statystyki`), a `GET /api/zrodlo?sciezka=<ścieżka względna>` zwraca `{sciezka, tekst}` dokumentu
+Poza WebSocketem: `GET /api/metryki` zwraca metryki dla widoku Dane (`kpi`, `pytania_dziennie`, `mozgi`,
+`narzedzia`, `swiat`), `GET /api/graf` zwraca graf wiedzy (`byty`, `relacje`, `statystyki`), a `GET /api/zrodlo?sciezka=<ścieżka względna>` zwraca `{sciezka, tekst}` dokumentu
 z indeksu (404, gdy go tam nie ma; ścieżka jest tylko kluczem w indeksie, nigdy nie czyta dysku).
 
 Z przeglądarki do serwera: `zapytaj` (`tekst`, do 2000 znaków), `reset` (nowa rozmowa), `mowienie_koniec`
@@ -432,7 +457,7 @@ odpowiedzi), `zadanie` (`tekst`: zadanie dla agenta), `zgoda` (`id`, `decyzja`: 
 3. **Sieć** (gotowe): lokalny graf wiedzy i widok Sieć; wersja v0.1.
 4. **Agent i Live** (gotowe): narzędzia, bramka zgód, dziennik audytu, widok Live.
 5. **Głos lokalny:** rozpoznawanie, słowo budzące i głos bez chmury.
-6. **Dane:** metryki aktywności, widok Dane, eksport do Power BI.
+6. **Dane** (gotowe): metryki użycia, widok Dane, eksport do Power BI.
 7. **Miasto:** widok 3D generowany z danych.
 8. **Mózg lokalny:** Ollama jako pełnoprawna alternatywa dla Claude (podstawa jest: `--mozg ollama`).
 9. **Wydanie 1.0:** aplikacja desktopowa i pełna dokumentacja.

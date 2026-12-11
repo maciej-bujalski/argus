@@ -219,3 +219,14 @@ export function usePolaczenie() {
 
   return { ...s, swiat, zapytaj, reset, mowienieKoniec, zmienMozg, zlecZadanie, zgoda, zatrzymajZadanie }
 }
+
+/** Co powiedzieć, gdy rdzeń nie odpowiada: zależy od tego, skąd otwarto HUD (ten komputer, sieć domowa, chmura). */
+export function komunikatOffline(host: string): string {
+  if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]') {
+    return 'Rdzeń jest offline, sir. Uruchom serwer na porcie 8765.'
+  }
+  if (host.endsWith('.ts.net')) {
+    return 'Nie mogę połączyć się z serwerem, sir. Sprawdź internet i czy Tailscale jest włączony.'
+  }
+  return 'Nie mogę połączyć się z rdzeniem, sir. Czy ARGUS działa na komputerze w tej sieci?'
+}

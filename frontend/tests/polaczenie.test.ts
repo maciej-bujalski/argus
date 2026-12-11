@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { usePolaczenie } from '../src/polaczenie'
+import { komunikatOffline, usePolaczenie } from '../src/polaczenie'
 
 class FalszywyWS {
   static instancje: FalszywyWS[] = []
@@ -159,5 +159,21 @@ describe('usePolaczenie', () => {
     })
     expect(result.current.swiat?.wlasciciel).toBe('Ada')
     expect(f).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('komunikatOffline', () => {
+  it('na tym komputerze: uruchom serwer', () => {
+    expect(komunikatOffline('localhost')).toContain('porcie 8765')
+    expect(komunikatOffline('127.0.0.1')).toContain('porcie 8765')
+  })
+  it('serwer w chmurze: internet i Tailscale', () => {
+    const k = komunikatOffline('argus.twoj-tailnet.ts.net')
+    expect(k).toContain('Tailscale')
+    expect(k).not.toContain('8765')
+  })
+  it('sieć domowa: komputer z ARGUS-em', () => {
+    expect(komunikatOffline('192.168.1.20')).toContain('komputerze')
+    expect(komunikatOffline('mac.local')).toContain('komputerze')
   })
 })

@@ -4,7 +4,7 @@ import { Luk, Oscyloskop, Panel, Widmo, useFps } from './hud/elementy'
 import { powiedz, syntezaDostepna, useRozpoznawanie } from './glos'
 import { rozpoznawanieNaSerwerze, useRozpoznawanieLokalne, useTrybGlosu } from './glosLokalny'
 import { dlugaOdpowiedz, liczba, liczbaDz, odmiana } from './format'
-import { usePolaczenie } from './polaczenie'
+import { komunikatOffline, usePolaczenie } from './polaczenie'
 import { kolorObszaru } from './uklad'
 import { PodgladZrodla, TekstZOdnosnikami, Zrodla } from './hud/Zrodla'
 import { Mozgi } from './hud/Mozgi'
@@ -148,7 +148,7 @@ export default function App() {
   const indeksWezla = wezel ? wezly.indexOf(wezel) : -1
 
   /* ---------- odpowiedź: efekt maszyny do pisania ---------- */
-  const powitanie = polaczony ? 'Systemy pracują, sir. Czekam na polecenie.' : 'Rdzeń jest offline, sir. Uruchom serwer na porcie 8765.'
+  const powitanie = polaczony ? 'Systemy pracują, sir. Czekam na polecenie.' : komunikatOffline(window.location.hostname)
   const tekstOdp = blad ?? (odpowiedz || (stan === 'mysle' ? '…' : powitanie))
   const poprzedni = useRef('')
   useEffect(() => {

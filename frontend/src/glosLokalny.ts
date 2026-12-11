@@ -242,6 +242,11 @@ export function useRozpoznawanieLokalne({ naTekst, wlaczone }: Opcje) {
 }
 
 /** Którego rozpoznawania używa serwer (GET /api/glos). gotowy: serwer już odpowiedział (albo nie odpowie). */
+/** Silnik na serwerze (Whisper na Macu, faster-whisper albo Groq w chmurze): nagrywamy i wysyłamy na /api/rozpoznaj. */
+export function rozpoznawanieNaSerwerze(tryb: string): boolean {
+  return tryb !== 'przegladarka'
+}
+
 export function useTrybGlosu(polaczony: boolean) {
   const [tryb, setTryb] = useState<{ rozpoznawanie: string; model: string | null; gotowy: boolean }>(
     { rozpoznawanie: 'przegladarka', model: null, gotowy: false },

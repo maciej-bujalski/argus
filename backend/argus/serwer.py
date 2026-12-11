@@ -21,7 +21,9 @@ from argus.agent.narzedzia import Narzedzie
 from argus.agent.sesja import SesjaAgenta
 from argus.chmura import NAGLOWEK_LOGINU, DostepChmury, login_dozwolony
 from argus.dostep import COOKIE, DostepDomowy, ciasteczko_poprawne, klucz_poprawny, wartosc_ciasteczka, z_tego_komputera
-from argus.glos.rozpoznawanie import CZESTOTLIWOSC, MAKS_SEKUND, BladNagrania, Rozpoznawacz, dekoduj_pcm
+from argus.glos.rozpoznawanie import (
+    CZESTOTLIWOSC, MAKS_SEKUND, BladNagrania, BladRozpoznawania, Rozpoznawacz, dekoduj_pcm,
+)
 from argus.graf.model import Graf
 from argus.metryki import Metryki
 from argus.mozg import Mozg
@@ -153,7 +155,7 @@ def utworz_aplikacje(
 
     @app.post("/api/rozpoznaj")
     async def rozpoznaj(request: Request):
-        """Surowe próbki float32 16 kHz mono -> tekst. Dźwięk nie opuszcza komputera."""
+        """Surowe próbki float32 16 kHz mono -> tekst (lokalny Whisper albo, gdy tak ustawiono, Groq)."""
         if rozpoznawacz is None:
             raise HTTPException(status_code=404, detail="Lokalne rozpoznawanie mowy jest wyłączone.")
         if not getattr(rozpoznawacz, "gotowy", True):
@@ -178,7 +180,10 @@ def utworz_aplikacje(
         except BladNagrania as e:
             raise HTTPException(status_code=400, detail=str(e)) from None
         start = time.monotonic()
-        tekst = await asyncio.to_thread(rozpoznawacz.rozpoznaj, probki)
+        try:
+            tekst = await asyncio.to_thread(rozpoznawacz.rozpoznaj, probki)
+        except BladRozpoznawania as e:
+            raise HTTPException(status_code=502, detail=str(e)) from None
         return {"tekst": tekst, "czas_s": round(time.monotonic() - start, 2)}
 
     puste_metryki = Metryki(":memory:")  # gdy metryki są wyłączone: jedna pusta baza zamiast nowej przy każdym zapytaniu

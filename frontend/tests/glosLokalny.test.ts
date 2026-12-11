@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DetektorMowy, przeprobkuj, rms, decyzjaPoTekscie } from '../src/glosLokalny'
+import { DetektorMowy, przeprobkuj, rms, decyzjaPoTekscie, rozpoznawanieNaSerwerze } from '../src/glosLokalny'
 
 describe('przeprobkuj', () => {
   it('48 kHz -> 16 kHz skraca trzykrotnie i zachowuje wartości', () => {
@@ -84,5 +84,14 @@ describe('DetektorMowy.przerwij', () => {
     expect(d.ramka(0.1, 0)).toBe('start')
     d.przerwij()
     expect(d.ramka(0.001, 2000)).toBeNull()
+  })
+})
+
+describe('rozpoznawanieNaSerwerze', () => {
+  it('każdy silnik serwera nagrywa przez /api/rozpoznaj, przeglądarka nie', () => {
+    expect(rozpoznawanieNaSerwerze('whisper')).toBe(true)
+    expect(rozpoznawanieNaSerwerze('faster-whisper')).toBe(true)
+    expect(rozpoznawanieNaSerwerze('groq')).toBe(true)
+    expect(rozpoznawanieNaSerwerze('przegladarka')).toBe(false)
   })
 })

@@ -18,7 +18,10 @@ from argus.chmura import DostepChmury
 from argus.dostep import DostepDomowy, adres_w_sieci, klucz_dostepu
 from argus.tls import przygotuj_certyfikaty
 from argus.demo import generuj_swiat_demo, ustawienia_demo
-from argus.glos.rozpoznawanie import RozpoznawaczWhisper, whisper_niedostepny
+from argus.glos.rozpoznawanie import (
+    Rozpoznawacz, RozpoznawaczFasterWhisper, RozpoznawaczGroq, RozpoznawaczWhisper, faster_whisper_niedostepny,
+    whisper_niedostepny,
+)
 from argus.graf.budowa import zbuduj_graf
 from argus.graf.model import Graf
 from argus.mozg import ADRES_OLLAMY, MODEL_OLLAMY, Mozg, MozgAtrapa, MozgClaude, MozgLokalny, MozgOllama
@@ -63,10 +66,11 @@ def parsuj_argumenty(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument(
         "--rozpoznawanie",
-        choices=["auto", "whisper", "przegladarka"],
+        choices=["auto", "whisper", "faster-whisper", "groq", "przegladarka"],
         default="auto",
-        help="rozpoznawanie mowy: whisper (lokalnie, MLX), przegladarka (Chrome, w chmurze Google); "
-        "auto: whisper, jeśli jest zainstalowany (uv sync --extra glos)",
+        help="rozpoznawanie mowy: whisper (lokalnie, MLX na Macu), faster-whisper (CPU serwera), "
+        "groq (nagranie idzie do Groq), przegladarka (Chrome, w chmurze Google); "
+        "auto: whisper na Macu albo faster-whisper z --chmura, jeśli są zainstalowane",
     )
     parser.add_argument(
         "--siec-domowa",
@@ -314,7 +318,7 @@ def main(argv: list[str] | None = None) -> None:
     frontend = DIST if DIST.is_dir() else None
     wybor = zbuduj_wybor(args, swiat)
     dostep = przygotuj_dostep(args, frontend is not None) if args.siec_domowa else None
-    rozpoznawacz = przygotuj_rozpoznawanie(args.rozpoznawanie)
+    rozpoznawacz = przygotuj_rozpoznawanie(args.rozpoznawanie, args.katalog / "klucze.json", args.chmura)
     app = utworz_aplikacje(
         wybor.utworz, swiat, frontend, wyszukiwarka, graf, wybor_mozgu=wybor, dostep=dostep, chmura=chmura,
         # Agent: notatki zapisuje tylko w ~/.argus/workspace, każde wywołanie narzędzia trafia do audytu
@@ -336,10 +340,26 @@ def main(argv: list[str] | None = None) -> None:
     uvicorn.run(app, host=host, port=args.port, timeout_graceful_shutdown=2, access_log=access_log, **tls)
 
 
-def przygotuj_rozpoznawanie(tryb: str) -> RozpoznawaczWhisper | None:
-    """Lokalny Whisper albo None (HUD używa wtedy rozpoznawania w przeglądarce)."""
+def przygotuj_rozpoznawanie(tryb: str, plik_kluczy: Path, chmura: bool = False) -> Rozpoznawacz | None:
+    """Rozpoznawanie na serwerze albo None (HUD używa wtedy rozpoznawania w przeglądarce)."""
     if tryb == "przegladarka":
         return None
+    if tryb == "groq":
+        klucz = wczytaj_klucze(plik_kluczy).get("groq")
+        if not klucz:
+            print(f"Rozpoznawanie przez Groq potrzebuje klucza groq w {skroc_sciezke(plik_kluczy)}.")
+            raise SystemExit(2)
+        print("Rozpoznawanie mowy: Whisper w Groq (nagrania wychodzą do Groq, który nie uczy na danych).")
+        return RozpoznawaczGroq(klucz[0])
+    if tryb == "faster-whisper" or (tryb == "auto" and chmura):
+        powod = faster_whisper_niedostepny()
+        if powod:
+            print(f"Rozpoznawanie mowy: przeglądarka (faster-whisper niedostępny: {powod}).")
+            return None
+        cpu = RozpoznawaczFasterWhisper()
+        print(f"Rozpoznawanie mowy: faster-whisper na CPU ({cpu.model}).")
+        threading.Thread(target=cpu.rozgrzej, daemon=True).start()
+        return cpu
     powod = whisper_niedostepny()
     if powod and powod.startswith("Brak biblioteki"):
         print(f"Rozpoznawanie mowy: przeglądarka (Whisper niedostępny: {powod}).")

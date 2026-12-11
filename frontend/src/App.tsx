@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import Scena from './Scena'
 import { Luk, Oscyloskop, Panel, Widmo, useFps } from './hud/elementy'
 import { powiedz, syntezaDostepna, useRozpoznawanie } from './glos'
-import { useRozpoznawanieLokalne, useTrybGlosu } from './glosLokalny'
+import { rozpoznawanieNaSerwerze, useRozpoznawanieLokalne, useTrybGlosu } from './glosLokalny'
 import { dlugaOdpowiedz, liczba, liczbaDz, odmiana } from './format'
 import { usePolaczenie } from './polaczenie'
 import { kolorObszaru } from './uklad'
@@ -77,10 +77,10 @@ export default function App() {
   const { zapytaj } = p
   const naTekst = useCallback((t: string) => { if (wolny) zapytaj(t) }, [wolny, zapytaj])
   const trybGlosu = useTrybGlosu(polaczony)
-  const whisper = trybGlosu.rozpoznawanie === 'whisper'
+  const whisper = rozpoznawanieNaSerwerze(trybGlosu.rozpoznawanie)
   const glosPrzegladarki = useRozpoznawanie({ naTekst, slowoBudzace: 'argus' })
   const glosLokalny = useRozpoznawanieLokalne({ naTekst, wlaczone: whisper })
-  // Whisper na tym komputerze, gdy serwer go ma; inaczej rozpoznawanie w Chrome (w chmurze Google)
+  // Rozpoznawanie na serwerze ARGUS-a, gdy je ma (Whisper, faster-whisper, Groq); inaczej w Chrome (chmura Google)
   const glos = whisper && glosLokalny.dostepne ? glosLokalny : glosPrzegladarki
   // Do odpowiedzi /api/glos nie wiemy, czy będzie Whisper: mikrofon czeka, żeby nie zacząć przez chmurę Google
   const glosGotowy = trybGlosu.gotowy

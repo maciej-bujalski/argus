@@ -16,6 +16,10 @@ ml = ["sentence-transformers>=3"]
 glos = [
     "mlx-whisper>=0.4.3",
 ]
+# serwer w chmurze (Linux): rozpoznawanie mowy na CPU
+serwer = [
+    "faster-whisper>=1.1",
+]
 
 [dependency-groups]
 dev = [

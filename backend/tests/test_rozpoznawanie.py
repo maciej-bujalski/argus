@@ -178,3 +178,105 @@ def test_api_w_trakcie_ladowania_modelu_to_503():
 
     odp = klient(Laduje()).post("/api/rozpoznaj", content=pcm())
     assert odp.status_code == 503 and "ładuje" in odp.json()["detail"]
+
+
+# --- serwer w chmurze: faster-whisper i Groq ---
+
+from types import SimpleNamespace  # noqa: E402
+
+from argus.glos.rozpoznawanie import (  # noqa: E402
+    BladRozpoznawania,
+    RozpoznawaczFasterWhisper,
+    RozpoznawaczGroq,
+    wav_z_probek,
+)
+
+
+def _segment(tekst, brak_mowy=0.1, pewnosc=-0.3):
+    return SimpleNamespace(text=tekst, no_speech_prob=brak_mowy, avg_logprob=pewnosc)
+
+
+def test_faster_whisper_cisza_pusta():
+    wywolania = []
+    r = RozpoznawaczFasterWhisper(transkrybuj=lambda probki, **kw: wywolania.append(kw) or [_segment("x")])
+    assert r.rozpoznaj(np.zeros(CZESTOTLIWOSC, np.float32)) == ""
+    assert wywolania == []
+
+
+def test_faster_whisper_tekst_i_jezyk():
+    wywolania = []
+
+    def transkrybuj(probki, **kw):
+        wywolania.append(kw)
+        return iter([_segment(" Argus,"), _segment(" dzień dobry.")])  # generator jak w bibliotece
+
+    r = RozpoznawaczFasterWhisper(transkrybuj=transkrybuj)
+    assert r.nazwa == "faster-whisper" and r.model == "small"
+    assert r.rozpoznaj(dekoduj_pcm(pcm())) == "Argus, dzień dobry."
+    assert wywolania[0]["language"] == "pl"
+    assert wywolania[0]["condition_on_previous_text"] is False
+
+
+def test_faster_whisper_segmenty_niepewne_puste():
+    bez_mowy = RozpoznawaczFasterWhisper(transkrybuj=lambda p, **kw: [_segment(" coś", brak_mowy=0.9)])
+    niepewne = RozpoznawaczFasterWhisper(transkrybuj=lambda p, **kw: [_segment(" bla", pewnosc=-1.5)])
+    assert bez_mowy.rozpoznaj(dekoduj_pcm(pcm())) == ""
+    assert niepewne.rozpoznaj(dekoduj_pcm(pcm())) == ""
+
+
+def test_faster_whisper_halucynacja_odrzucona():
+    r = RozpoznawaczFasterWhisper(transkrybuj=lambda p, **kw: [_segment(" Dziękuję za uwagę.")])
+    assert r.rozpoznaj(dekoduj_pcm(pcm())) == ""
+
+
+def test_wav_naglowek():
+    probki = dekoduj_pcm(pcm(0.5))
+    wav = wav_z_probek(probki)
+    assert wav[:4] == b"RIFF" and wav[8:16] == b"WAVEfmt "
+    kanaly = int.from_bytes(wav[22:24], "little")
+    czestotliwosc = int.from_bytes(wav[24:28], "little")
+    bity = int.from_bytes(wav[34:36], "little")
+    assert (kanaly, czestotliwosc, bity) == (1, CZESTOTLIWOSC, 16)
+    assert len(wav) == 44 + len(probki) * 2
+
+
+def test_groq_wysyla_wav_i_czysci_tekst():
+    wyslane = []
+    r = RozpoznawaczGroq("klucz", wyslij=lambda wav: wyslane.append(wav) or {"text": " Argus, która godzina?"})
+    assert r.nazwa == "groq" and r.model == "whisper-large-v3-turbo"
+    assert r.rozpoznaj(dekoduj_pcm(pcm())) == "Argus, która godzina?"
+    assert wyslane[0][:4] == b"RIFF"
+
+
+def test_groq_cisza_nie_wychodzi_z_serwera():
+    wyslane = []
+    r = RozpoznawaczGroq("klucz", wyslij=lambda wav: wyslane.append(wav) or {"text": "x"})
+    assert r.rozpoznaj(np.zeros(CZESTOTLIWOSC, np.float32)) == ""
+    assert wyslane == []
+
+
+def test_groq_formularz_ma_jezyk_i_model():
+    tresc, typ = RozpoznawaczGroq.formularz(b"RIFFdane", granica="GRANICA")
+    assert typ == "multipart/form-data; boundary=GRANICA"
+    assert b'name="language"\r\n\r\npl\r\n' in tresc
+    assert b'name="model"\r\n\r\nwhisper-large-v3-turbo\r\n' in tresc
+    assert b'filename="mowa.wav"' in tresc and b"RIFFdane" in tresc
+    assert tresc.endswith(b"--GRANICA--\r\n")
+
+
+def test_groq_blad_to_czytelny_blad_rozpoznawania():
+    def pada(wav):
+        raise BladRozpoznawania("Groq: przekroczony limit, spróbuj za chwilę.")
+
+    with pytest.raises(BladRozpoznawania, match="limit"):
+        RozpoznawaczGroq("klucz", wyslij=pada).rozpoznaj(dekoduj_pcm(pcm()))
+
+
+def test_api_blad_rozpoznawania_to_502():
+    class Pada(Udawany):
+        def rozpoznaj(self, probki):
+            raise BladRozpoznawania("Groq nie odpowiada.")
+
+    r = klient(Pada()).post("/api/rozpoznaj", content=pcm())
+    assert r.status_code == 502
+    assert r.json()["detail"] == "Groq nie odpowiada."

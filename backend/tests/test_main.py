@@ -591,3 +591,44 @@ def test_chmura_domyslny_mozg_router_a_bielik_i_claude_niedostepne(tmp_path):
     swiezy = tmp_path / "nowy"
     wybor = glowny.zbuduj_wybor(parsuj_argumenty(["--chmura", "--katalog", str(swiezy)]), glowny.generuj_swiat_demo())
     assert wybor.aktualny == "router"
+
+
+def test_rozpoznawanie_auto_w_chmurze_faster_whisper(monkeypatch, tmp_path):
+    _podmien_uvicorn(monkeypatch)
+    utworzone = {}
+    prawdziwe = glowny.utworz_aplikacje
+    monkeypatch.setattr(glowny, "utworz_aplikacje", lambda *a, **kw: utworzone.update(kw) or prawdziwe(*a, **kw))
+    monkeypatch.setattr(glowny, "faster_whisper_niedostepny", lambda: None)
+    monkeypatch.setattr(glowny.RozpoznawaczFasterWhisper, "rozgrzej", lambda self: None)
+    glowny.main(_chmura(tmp_path))
+    assert utworzone["rozpoznawacz"].nazwa == "faster-whisper"
+
+
+def test_rozpoznawanie_auto_w_chmurze_bez_biblioteki_przegladarka(monkeypatch, tmp_path, capsys):
+    _podmien_uvicorn(monkeypatch)
+    utworzone = {}
+    prawdziwe = glowny.utworz_aplikacje
+    monkeypatch.setattr(glowny, "utworz_aplikacje", lambda *a, **kw: utworzone.update(kw) or prawdziwe(*a, **kw))
+    monkeypatch.setattr(glowny, "faster_whisper_niedostepny", lambda: "Brak biblioteki: uv sync --extra serwer")
+    glowny.main(_chmura(tmp_path))
+    assert utworzone["rozpoznawacz"] is None
+    assert "--extra serwer" in capsys.readouterr().out
+
+
+def test_rozpoznawanie_groq_z_kluczem(monkeypatch, tmp_path):
+    _podmien_uvicorn(monkeypatch)
+    utworzone = {}
+    prawdziwe = glowny.utworz_aplikacje
+    monkeypatch.setattr(glowny, "utworz_aplikacje", lambda *a, **kw: utworzone.update(kw) or prawdziwe(*a, **kw))
+    (tmp_path / "klucze.json").write_text('{"groq": "k"}')
+    glowny.main(_chmura(tmp_path, USTAWIENIA_CHMURY, "--rozpoznawanie", "groq"))
+    assert utworzone["rozpoznawacz"].nazwa == "groq"
+
+
+def test_rozpoznawanie_groq_bez_klucza_blad_startu(monkeypatch, tmp_path, capsys):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    _podmien_uvicorn(monkeypatch)
+    with pytest.raises(SystemExit) as wyjscie:
+        glowny.main(_chmura(tmp_path, USTAWIENIA_CHMURY, "--rozpoznawanie", "groq"))
+    assert wyjscie.value.code == 2
+    assert "groq" in capsys.readouterr().out.lower()

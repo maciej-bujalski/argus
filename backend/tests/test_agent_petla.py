@@ -242,3 +242,12 @@ def test_audyt_zapisuje_kazde_wywolanie(tmp_path):
     assert len(wpisy[1]["argumenty"]["tresc"]) <= 501
     assert {"czas", "zadanie", "krok", "zadanie_tekst"} <= wpisy[0].keys()
     assert stat.S_IMODE(plik.stat().st_mode) == 0o600
+
+
+def test_powtorzone_wywolanie_nie_jest_wykonywane_ponownie():
+    wywolania = []
+    mozg = Skrypt([krok("szukaj", fraza="x"), krok("szukaj", fraza="x"), krok(odpowiedz="ok")])
+    _, z = uruchom(agent(mozg, wywolania=wywolania))
+    assert wywolania == [("szukaj", {"fraza": "x"})]
+    assert "już" in mozg.prompty[2]
+    assert [k["status"] for k in z if k["typ"] == "zadanie_krok"][-1] == "blad"

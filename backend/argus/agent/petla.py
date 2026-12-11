@@ -150,8 +150,13 @@ class Agent:
         except BladFormatu:
             raise BladAgenta("Model nie trzyma się formatu kroków. Spróbuj innego mózgu.") from None
 
-    def _wykonaj_narzedzie(self, id_zadania: str, nr: int, krok: Krok) -> tuple[str, str, bool | None]:
+    def _wykonaj_narzedzie(
+        self, id_zadania: str, nr: int, krok: Krok, historia: list[tuple[Krok, str]]
+    ) -> tuple[str, str, bool | None]:
         """(status, obserwacja, zgoda)"""
+        if any(k.narzedzie == krok.narzedzie and k.argumenty == krok.argumenty for k, _ in historia):
+            # Małe modele lubią powtarzać krok: nie płacimy za to drugi raz (ani nie pytamy znów o zgodę)
+            return "blad", "To wywołanie już było, a jego wynik jest wyżej. Użyj go albo zrób coś innego.", None
         narzedzie = self.narzedzia.get(krok.narzedzie or "")
         if narzedzie is None:
             dostepne = ", ".join(self.narzedzia)
@@ -190,7 +195,7 @@ class Agent:
                 wspolne = {"typ": "zadanie_krok", "id": id_zadania, "nr": nr, "mysl": krok.mysl,
                            "narzedzie": krok.narzedzie, "argumenty": krok.argumenty}
                 zdarzenie({**wspolne, "status": "czeka" if narzedzie and narzedzie.ryzykowne else "trwa", "wynik": ""})
-                status, obserwacja, zgoda = self._wykonaj_narzedzie(id_zadania, nr, krok)
+                status, obserwacja, zgoda = self._wykonaj_narzedzie(id_zadania, nr, krok, historia)
                 zdarzenie({**wspolne, "status": status, "wynik": obserwacja[:MAKS_WYNIKU_HUD]})
                 if self.audyt is not None:
                     self.audyt.zapisz({"zadanie": id_zadania, "zadanie_tekst": zadanie, "krok": nr,

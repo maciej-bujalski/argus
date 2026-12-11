@@ -423,6 +423,77 @@ i tak zostaje na komputerze z prawami tylko dla właściciela; usunięcie
 katalogu `~/.argus/tls` i certyfikatu z telefonu cofa wszystko. Poza domem ARGUS nie jest dostępny (to celowe:
 asystent zna Twoje dokumenty).
 
+## ARGUS w chmurze
+
+Żeby ARGUS działał zawsze, także poza domem i przy wyłączonym Macu, może stać na darmowym serwerze
+w chmurze. Telefon, tablet i Mac otwierają go wtedy jak aplikację, z tym samym HUD-em. Koszt: 0 zł.
+
+```
+iPhone / iPad / Mac ──Tailscale (prywatna sieć)──> serwer: tailscale serve (HTTPS *.ts.net)
+                                                        └─> ARGUS --chmura na 127.0.0.1:8765 (Docker)
+Mac ──argus-synchronizuj (rsync po Tailscale SSH)──> ~/.argus/dokumenty na serwerze
+```
+
+- **Serwer:** Oracle Cloud Always Free (maszyna Ampere A1, ARM, Ubuntu). ARGUS w Dockerze, `restart: always`.
+- **Dostęp tylko z moich urządzeń.** Serwer nie ma publicznego portu ARGUS-a. `tailscale serve` wystawia go
+  w prywatnym tailnecie z prawdziwym certyfikatem (Let's Encrypt), więc na telefonie nie trzeba instalować
+  własnego certyfikatu. Do tego ARGUS wpuszcza tylko loginy Tailscale z listy `dozwoleni`
+  (nagłówek `Tailscale-User-Login`, który dokleja serve); bez loginu odpowiada tylko `/api/zdrowie`.
+- **Mózg:** Darmowe (Groq, Gemini, Mistral, OpenRouter) i Lokalny. Bielik i Claude są w HUD wyszarzone:
+  Bielik potrzebuje mocnej karty graficznej, a Claude zalogowanego CLI.
+- **Mowa:** faster-whisper na CPU serwera (`--rozpoznawanie faster-whisper`, domyślnie w chmurze) albo,
+  świadomie, Whisper w Groq (`--rozpoznawanie groq`: nagrania wychodzą do Groq, który nie uczy na danych).
+- **Dokumenty:** `argus-synchronizuj` na Macu wysyła na serwer tylko pliki, które skaner indeksu i tak by
+  przeczytał (te same wykluczenia: bez `.env`, kluczy, haseł, dowiązań, plików powyżej 5 MB). Na serwerze
+  folder jest lustrem. Potem restart kontenera (indeksacja przyrostowa) i kopia `~/.argus` z serwera
+  do `~/.argus/kopia-chmury` na Macu.
+
+### Postawienie serwera
+
+1. Załóż konto Oracle Cloud (Always Free; karta tylko do weryfikacji) i utwórz maszynę *VM.Standard.A1.Flex*
+   z Ubuntu (2 rdzenie, 12 GB RAM wystarczą). Załóż konto Tailscale i w panelu włącz
+   *DNS → HTTPS Certificates*.
+2. Na serwerze (przez SSH z panelu Oracle):
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/maciej-bujalski/argus/main/deploy/postaw.sh | bash
+   ```
+
+   Skrypt instaluje Dockera i Tailscale (poprosi o zalogowanie), buduje kontener, włącza `tailscale serve`
+   i wypisuje adres, np. `https://argus.twoj-tailnet.ts.net`. Można go uruchamiać ponownie: aktualizuje kod.
+3. Klucze API na serwerze: `~/.argus/klucze.json` (np. `{"groq": "...", "gemini": "..."}`, `chmod 600`).
+4. Na Macu dopisz do `~/.argus/ustawienia.toml` (adres i login wypisał skrypt):
+
+   ```toml
+   [chmura]
+   adres = "argus.twoj-tailnet.ts.net"
+   dozwoleni = ["ty@example.com"]
+   ```
+
+   i wyślij dokumenty: `cd backend && uv run argus-synchronizuj` (podgląd poleceń: `--na-sucho`).
+   Synchronizację można puszczać ręcznie albo co godzinę (launchd), gdy Mac jest włączony.
+
+### Aplikacja na iPhonie, iPadzie i Macu
+
+- **iPhone / iPad:** zainstaluj Tailscale i zaloguj się tym samym kontem. W Safari otwórz adres serwera,
+  potem Udostępnij → „Do ekranu początkowego”. ARGUS otwiera się z ikony, na pełnym ekranie, z mikrofonem.
+  W ustawieniach Tailscale włącz „VPN na żądanie”, żeby połączenie wstawało samo.
+- **Mac:** Tailscale z App Store, potem Safari → Plik → „Dodaj do Docka” (macOS 14 lub nowszy). ARGUS jest
+  wtedy osobną aplikacją z ikoną i własnym oknem, bez paska przeglądarki.
+
+Gdy serwer nie działa, aplikacja się otwiera i pokazuje stan „rozłączony”; lokalny ARGUS na Macu
+(`make dev`) działa jak wcześniej.
+
+### Ryzyka darmowego planu
+
+- Oracle może odebrać darmową maszynę, która przez 7 dni prawie nie używa procesora (95. percentyl poniżej 20%).
+  ARGUS nie generuje sztucznego obciążenia. Odtworzenie: nowa maszyna, `postaw.sh`, skopiowanie
+  `~/.argus/kopia-chmury` z Maca z powrotem i `argus-synchronizuj` (kilkanaście minut).
+- Limity Always Free bywają zmieniane; projekt zakłada 2 rdzenie i 12 GB RAM. Pierwszy start pobiera
+  modele (embeddingi bge-m3 i Whisper small, razem kilka GB) i indeksuje dokumenty.
+- Jeśli bge-m3 na 2 rdzeniach indeksuje za wolno, w ustawieniach na Macu wpisz mniejszy model
+  (`model = "intfloat/multilingual-e5-small"`, porównanie w [docs/ocena.md](docs/ocena.md)).
+
 ## Testy
 
 ```bash
@@ -433,7 +504,7 @@ cd frontend && npx playwright test   # testy e2e w Chromium (albo: make e2e)
 
 Testy backendu domyślnie pomijają testy z markerem `model` (wymagają pobranego modelu): `uv run pytest -m model`.
 
-Zestawy: 643 testy backendu (pytest), 159 testów jednostkowych frontendu (vitest) i 15 testów e2e (Playwright).
+Zestawy: 690 testów backendu (pytest), 160 testów jednostkowych frontendu (vitest) i 15 testów e2e (Playwright).
 
 Testy e2e same startują backend z atrapą i Vite na osobnych portach (8766/8767 i 5181/5182), więc nie
 przeszkadzają włączonemu `make dev`. Zrzuty i GIF do README
@@ -446,9 +517,11 @@ tryb demo, GIF wymaga `ffmpeg`): `cd frontend && npm run zrzut`.
 backend/argus/
   __main__.py   polecenie `argus`, parametry
   serwer.py     FastAPI: /api/zdrowie, /api/swiat, /api/zrodlo, /api/graf, WebSocket /ws
-  glos/rozpoznawanie.py  lokalne rozpoznawanie mowy (Whisper przez MLX), dekodowanie nagrań, filtr halucynacji
+  glos/rozpoznawanie.py  rozpoznawanie mowy (Whisper przez MLX, faster-whisper, Groq), dekodowanie nagrań, filtr halucynacji
   dostep.py     tryb --siec-domowa: klucz dostępu dla telefonu i tabletu
   tls.py        tryb --https: własny urząd certyfikacji i certyfikat serwera (openssl)
+  chmura.py     tryb --chmura: dostęp tylko dla loginów Tailscale z listy
+  synchronizacja.py  argus-synchronizuj: dokumenty z Maca na serwer (rsync), ustawienia serwera, kopia
   rozmowa.py    maszyna stanów jednej rozmowy, wyszukiwanie źródeł przed odpowiedzią
   mozg.py       MozgLokalny (cytaty bez modelu), MozgOllama (/api/chat, strumień), MozgClaude (claude -p) i MozgAtrapa
   router.py     MozgOpenAI (API zgodne z OpenAI, strumień SSE) i MozgRouter (kolejka darmowych modeli)
@@ -493,6 +566,7 @@ frontend/src/
   live/Live.tsx widok Live: oś kroków agenta, prośba o zgodę, panel narzędzi
   siec/         widok Sieć (Sigma): graf.ts (logika), Siec.tsx (płótno), Panele.tsx (filtry, wybrany byt)
 frontend/e2e/   testy Playwright
+deploy/         serwer w chmurze: Dockerfile, compose.yaml, postaw.sh
 ```
 
 ## Protokół zdarzeń
@@ -539,4 +613,6 @@ odpowiedzi), `zadanie` (`tekst`: zadanie dla agenta), `zgoda` (`id`, `decyzja`: 
 6. **Dane** (gotowe): metryki użycia, widok Dane, eksport do Power BI.
 7. **Miasto** (gotowe): widok 3D generowany z grafu wiedzy, drony agenta.
 8. **Mózg lokalny** (w toku): Bielik w Ollamie i kolejka darmowych modeli (`--mozg router`) już działają; dalej własny głos ARGUS-a.
-9. **Wydanie 1.0:** aplikacja desktopowa i pełna dokumentacja.
+9. **Chmura** (gotowe, czeka na pierwszy serwer): ARGUS na darmowym serwerze za Tailscale, aplikacja z ikony
+   na iPhonie, iPadzie i Macu, synchronizacja dokumentów.
+10. **Wydanie 1.0:** pełna dokumentacja i własny głos.

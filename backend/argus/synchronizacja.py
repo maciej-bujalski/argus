@@ -12,10 +12,12 @@ Połączenie idzie przez Tailscale SSH, bez otwartego portu SSH w internecie.
 import argparse
 import datetime
 import json
+import plistlib
 import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,6 +34,8 @@ ZNAKI_WZORCA = set("*?[\\")
 # Homebrew rsync >= 3.2.4 cytuje sam i cudzysłów by się zdublował, dlatego zawsze pełna ścieżka.
 RSYNC = "/usr/bin/rsync"
 DNI_KOPII = 7
+ETYKIETA_LAUNCHD = "pl.argus.synchronizacja"
+KATALOG_LAUNCHD = Path.home() / "Library" / "LaunchAgents"
 
 
 @dataclass
@@ -117,6 +121,31 @@ def przytnij_kopie(katalog: Path, zostaw: int = DNI_KOPII) -> None:
         shutil.rmtree(stara)
 
 
+def plist_harmonogramu(program: str, katalog: Path, co_ile_s: int = 3600) -> bytes:
+    """Zadanie launchd: synchronizacja co godzinę i po zalogowaniu, log w ~/.argus/synchronizacja.log."""
+    log = str(katalog / "synchronizacja.log")
+    return plistlib.dumps({
+        "Label": ETYKIETA_LAUNCHD,
+        "ProgramArguments": [program, "--katalog", str(katalog)],
+        "StartInterval": co_ile_s,
+        "RunAtLoad": True,
+        "StandardOutPath": log,
+        "StandardErrorPath": log,
+    })
+
+
+def zapisz_harmonogram(katalog: Path) -> None:
+    """Tylko zapisuje plik; włączenie to świadomy krok użytkownika (polecenie wypisane na ekranie)."""
+    program = str(Path(sys.argv[0]).resolve()) if Path(sys.argv[0]).name == "argus-synchronizuj" else (
+        shutil.which("argus-synchronizuj") or "argus-synchronizuj")
+    KATALOG_LAUNCHD.mkdir(parents=True, exist_ok=True)
+    plik = KATALOG_LAUNCHD / f"{ETYKIETA_LAUNCHD}.plist"
+    plik.write_bytes(plist_harmonogramu(program, katalog.resolve()))
+    print(f"Zapisano {plik}. Włącz synchronizację co godzinę:")
+    print(f"  launchctl bootstrap gui/$(id -u) {plik}")
+    print(f"Wyłączenie: launchctl bootout gui/$(id -u)/{ETYKIETA_LAUNCHD}")
+
+
 def _toml(tekst: str) -> str:
     # napis JSON jest poprawnym napisem TOML (te same ucieczki, \uXXXX)
     return json.dumps(tekst, ensure_ascii=False)
@@ -159,7 +188,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--katalog", type=Path, default=Path.home() / ".argus")
     parser.add_argument("--na-sucho", action="store_true", help="tylko wypisz polecenia")
     parser.add_argument("--bez-kopii", action="store_true", help="bez kopii ~/.argus z serwera na Maca")
+    parser.add_argument("--harmonogram", action="store_true",
+                        help="zapisz zadanie launchd (co godzinę) zamiast synchronizować teraz")
     args = parser.parse_args(argv)
+    if args.harmonogram:
+        zapisz_harmonogram(args.katalog)
+        return
 
     plik = args.katalog / "ustawienia.toml"
     try:

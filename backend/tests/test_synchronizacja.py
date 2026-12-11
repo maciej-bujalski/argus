@@ -184,3 +184,28 @@ def test_kopie_starsze_niz_tydzien_usuwane(tmp_path):
     sync.przytnij_kopie(kopie, zostaw=7)
     assert sorted(p.name for p in kopie.iterdir()) == [
         "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "inny"]
+
+
+def test_plist_harmonogramu(tmp_path):
+    import plistlib
+
+    dane = plistlib.loads(sync.plist_harmonogramu("/sciezka/argus-synchronizuj", tmp_path / "argus"))
+    assert dane["Label"] == sync.ETYKIETA_LAUNCHD
+    assert dane["ProgramArguments"] == ["/sciezka/argus-synchronizuj", "--katalog", str(tmp_path / "argus")]
+    assert dane["StartInterval"] == 3600
+    assert dane["RunAtLoad"] is True
+    assert dane["StandardOutPath"] == dane["StandardErrorPath"] == str(tmp_path / "argus" / "synchronizacja.log")
+
+
+def test_harmonogram_zapisuje_plik_i_nic_nie_wysyla(tmp_path, monkeypatch, capsys):
+    katalog = tmp_path / "argus"
+    katalog.mkdir()
+    agenci = tmp_path / "LaunchAgents"
+    monkeypatch.setattr(sync, "KATALOG_LAUNCHD", agenci)
+    monkeypatch.setattr(sync.subprocess, "run", lambda *a, **k: pytest.fail("nic nie powinno się uruchomić"))
+    sync.main(["--katalog", str(katalog), "--harmonogram"])
+    plik = agenci / f"{sync.ETYKIETA_LAUNCHD}.plist"
+    assert plik.exists()
+    wyjscie = capsys.readouterr().out
+    assert f"launchctl bootstrap gui/$(id -u) {plik}" in wyjscie
+    assert "launchctl bootout" in wyjscie  # jak wyłączyć

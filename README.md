@@ -471,7 +471,8 @@ Mac ──argus-synchronizuj (rsync po Tailscale SSH)──> ~/.argus/dokumenty 
    ```
 
    i wyślij dokumenty: `cd backend && uv run argus-synchronizuj` (podgląd poleceń: `--na-sucho`).
-   Synchronizację można puszczać ręcznie albo co godzinę (launchd), gdy Mac jest włączony. Domyślna
+   Synchronizację można puszczać ręcznie albo co godzinę: `uv run argus-synchronizuj --harmonogram` zapisuje
+   zadanie launchd i wypisuje polecenie `launchctl`, które je włącza (działa, gdy Mac jest włączony). Domyślna
    reguła Tailscale SSH (`check`) co kilkanaście godzin prosi o ponowne zalogowanie w przeglądarce, więc
    do synchronizacji w tle zmień w panelu Tailscale (Access controls → ssh) akcję na `accept` dla
    własnych urządzeń. Kopia z serwera trafia do `~/.argus/kopia-chmury/<data>` (ostatnie 7 dni) i nigdy

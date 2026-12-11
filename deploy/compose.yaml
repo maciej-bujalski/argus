@@ -1,0 +1,19 @@
+# ARGUS w chmurze. Zmienne (ARGUS_DANE, UID, GID) zapisuje deploy/postaw.sh w deploy/.env.
+services:
+  argus:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: argus:lokalny
+    # sieć hosta: ARGUS słucha na 127.0.0.1:8765 serwera, a przed nim stoi `tailscale serve`
+    network_mode: host
+    # ten sam użytkownik co na serwerze, żeby rsync z Maca mógł pisać do ~/.argus/dokumenty
+    user: "${UID:-1000}:${GID:-1000}"
+    volumes:
+      - ${ARGUS_DANE:?ustaw ARGUS_DANE w deploy/.env}:/dane
+    restart: always
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/api/zdrowie', timeout=5)"]
+      interval: 1m
+      timeout: 10s
+      start_period: 10m  # pierwszy start pobiera modele i indeksuje dokumenty

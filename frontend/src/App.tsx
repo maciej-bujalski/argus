@@ -13,12 +13,13 @@ import { useGrafDane } from './siec/dane'
 import { FiltrySieci, WybranyByt } from './siec/Panele'
 import { RODZAJE } from './siec/graf'
 import Live, { NARZEDZIA, NarzedziaAgenta } from './live/Live'
+import Dane, { EksportPowerBI, useMetryki } from './dane/Dane'
 
 const godzina = () => new Date().toLocaleTimeString('pl-PL')
 const BRAK = '—'
 const MAX_WPISOW = 9
 
-type Widok = 'rdzen' | 'siec' | 'live'
+type Widok = 'rdzen' | 'siec' | 'live' | 'dane'
 
 // Zakładki z dalszych etapów: nieaktywne, podpis pokazuje się po najechaniu
 const ZAKLADKI: { nazwa: string; etap: number | null; widok?: Widok }[] = [
@@ -26,7 +27,7 @@ const ZAKLADKI: { nazwa: string; etap: number | null; widok?: Widok }[] = [
   { nazwa: 'Sieć', etap: null, widok: 'siec' },
   { nazwa: 'Live', etap: null, widok: 'live' },
   { nazwa: 'Miasto', etap: 7 },
-  { nazwa: 'Dane', etap: 6 },
+  { nazwa: 'Dane', etap: null, widok: 'dane' },
 ]
 const WSZYSTKIE_RODZAJE: ReadonlySet<string> = new Set(RODZAJE.map((r) => r.rodzaj))
 
@@ -53,6 +54,7 @@ export default function App() {
   const fps = useFps()
   const [widok, setWidok] = useState<Widok>('rdzen')
   const { stan: stanGrafu, dane: graf, ponow: ponowGraf } = useGrafDane(polaczony)
+  const metryki = useMetryki(polaczony && widok === 'dane')
   const [rodzaje, setRodzaje] = useState<ReadonlySet<string>>(WSZYSTKIE_RODZAJE)
   const [wybranyByt, setWybranyByt] = useState<string | null>(null)
   const [wszystkiePowiazania, setWszystkiePowiazania] = useState(false)
@@ -186,6 +188,7 @@ export default function App() {
   return (
     <div className={`app stan-${stan} widok-${widok}`}>
       {widok === 'rdzen' && <div className="scena"><Scena stan={stan} wezly={wezly} fokus={wezel?.id ?? null} /></div>}
+      {widok === 'dane' && <Dane dane={metryki.dane} blad={metryki.blad} />}
       {widok === 'live' && <Live zadanie={p.zadanie} prosba={p.prosba} onZgoda={p.zgoda} onPrzyklad={setPole} />}
       {widok === 'siec' && <Siec dane={graf} stanGrafu={stanGrafu} onPonow={ponowGraf} rodzaje={rodzaje} wszystkiePowiazania={wszystkiePowiazania} wybrany={wybranyByt} onWybierz={setWybranyByt} zrodla={zrodla} />}
       <div className="siatka-hud" />
@@ -197,7 +200,7 @@ export default function App() {
           <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" /><circle cx="20" cy="20" r="11" className="l2" /><path d="M12 15h16l-8 14z" /></svg>
           <div>
             <h1>A.R.G.U.S</h1>
-            <p>Lokalny rdzeń · etap 4 · <span className="mig">●</span> {polaczony ? 'online' : 'offline'}</p>
+            <p>Lokalny rdzeń · etap 6 · <span className="mig">●</span> {polaczony ? 'online' : 'offline'}</p>
           </div>
         </div>
         <nav>
@@ -273,7 +276,9 @@ export default function App() {
             <Luk wartosc={Math.min(wymiany / 20, 1)} tekst={liczba(wymiany)} etykieta="wymiany" />
           </div>
         </Panel>
-        {widok === 'live' ? (
+        {widok === 'dane' ? (
+          <EksportPowerBI />
+        ) : widok === 'live' ? (
           <NarzedziaAgenta />
         ) : widok === 'siec' ? (
           <WybranyByt dane={graf} wybrany={wybranyByt} onWybierz={setWybranyByt} onPodglad={(b) => setOtwarte(zrodloDokumentu(b))} />
@@ -321,8 +326,8 @@ export default function App() {
 
       {/* dół: rozmowa */}
       <section className="rozmowa">
-        {widok !== 'live' && pytanie && <p className="ty"><span>Ty ›</span> {pytanie}</p>}
-        <p hidden={widok === 'live'} ref={odpPoleRef} className={`odp ${blad ? 'blad' : ''} ${dlugaOdpowiedz(tekstOdp) ? 'dluga' : ''}`}>
+        {widok !== 'live' && widok !== 'dane' && pytanie && <p className="ty"><span>Ty ›</span> {pytanie}</p>}
+        <p hidden={widok === 'live' || widok === 'dane'} ref={odpPoleRef} className={`odp ${blad ? 'blad' : ''} ${dlugaOdpowiedz(tekstOdp) ? 'dluga' : ''}`}>
           <TekstZOdnosnikami
             tekst={tekstOdp.slice(0, pokazane)}
             zrodla={zrodla}

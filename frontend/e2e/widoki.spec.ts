@@ -76,6 +76,8 @@ test('Miasto: płótno 3D i dzielnice w panelu', async ({ page }) => {
     const wiersz = legenda.filter({ hasText: obszar })
     await expect(wiersz).toHaveCount(1)
     await expect(wiersz.locator('em')).toHaveText(/^[1-9]\d*$/)
+    // każda dzielnica ma też podpis na scenie (wcześniej pierwszy z nich się nie montował)
+    await expect(page.locator('.miasto .miasto-etykieta', { hasText: obszar })).toHaveCount(1)
   }
   expect(bledy.filter((b) => b.startsWith('pageerror'))).toEqual([])
 })

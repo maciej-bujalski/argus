@@ -567,7 +567,7 @@ nav button[data-etap]:hover::after { content: attr(data-etap); position: absolut
 @media (max-width: 760px) { .dane-siatka { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---------- widok Miasto (etap 7) ---------- */
-.miasto { position: absolute; left: 346px; right: 346px; top: 92px; bottom: 236px; z-index: 3; border: 1px solid var(--cyjan-ss); background: #010307; }
+.miasto { position: absolute; left: 346px; right: 346px; top: 92px; bottom: 236px; z-index: 3; overflow: hidden; border: 1px solid var(--cyjan-ss); background: #010307; }
 @media (max-width: 1250px) { .miasto { left: 296px; right: 296px; } }
 .miasto canvas { display: block; }
 .miasto-etykieta { pointer-events: none; white-space: nowrap; text-align: center; display: grid; }

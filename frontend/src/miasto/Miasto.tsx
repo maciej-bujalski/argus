@@ -1,7 +1,7 @@
 import { Canvas, useFrame } from '@react-three/fiber'
 import { Edges, Grid, Html, Line, OrbitControls } from '@react-three/drei'
 import { Bloom, EffectComposer } from '@react-three/postprocessing'
-import { memo, useMemo, useRef, useState } from 'react'
+import { memo, useMemo, useRef, useState, type RefObject } from 'react'
 import * as THREE from 'three'
 import { Panel } from '../hud/elementy'
 import { liczba, odmiana } from '../format'
@@ -32,7 +32,10 @@ const BudynekMesh = memo(function BudynekMesh({ b, zrodlo, wybrany, najechany, o
   )
 })
 
-function Wieza() {
+// drei typuje portal jako RefObject<HTMLElement>, choć sam sprawdza, czy ref jest już ustawiony
+type Nakladka = RefObject<HTMLElement>
+
+function Wieza({ nakladka }: { nakladka: Nakladka }) {
   const pierscien = useRef<THREE.Mesh>(null)
   useFrame((_, dt) => { if (pierscien.current) pierscien.current.rotation.z += dt * 0.6 })
   return (
@@ -46,7 +49,7 @@ function Wieza() {
         <torusGeometry args={[1.6, 0.08, 8, 48]} />
         <meshBasicMaterial color={SZKARLAT} />
       </mesh>
-      <Html position={[0, WIEZA.wys + 2.6, 0]} center className="miasto-etykieta wieza-et"><b>ARGUS</b></Html>
+      <Html portal={nakladka} position={[0, WIEZA.wys + 2.6, 0]} center className="miasto-etykieta wieza-et"><b>ARGUS</b></Html>
     </group>
   )
 }
@@ -77,8 +80,8 @@ function Dron({ od, do: cel, aktywny }: { od: THREE.Vector3; do: THREE.Vector3; 
   )
 }
 
-function Scena({ miasto, zrodla, zadanie, wybrany, onWybierz }: {
-  miasto: UkladMiasta; zrodla: Set<string>; zadanie: Zadanie | null; wybrany: string | null; onWybierz(id: string | null): void
+function Scena({ miasto, zrodla, zadanie, wybrany, onWybierz, nakladka }: {
+  nakladka: Nakladka; miasto: UkladMiasta; zrodla: Set<string>; zadanie: Zadanie | null; wybrany: string | null; onWybierz(id: string | null): void
 }) {
   const [najechany, setNajechany] = useState<string | null>(null)
   const zasieg = useMemo(() => Math.max(12, ...miasto.dzielnice.map((d) => Math.max(Math.abs(d.x) + d.szer / 2, Math.abs(d.z) + d.gl / 2))), [miasto])
@@ -106,18 +109,18 @@ function Scena({ miasto, zrodla, zadanie, wybrany, onWybierz }: {
             <planeGeometry args={[d.szer, d.gl]} />
             <meshBasicMaterial color={kolorObszaru(d.obszar)} transparent opacity={0.07} />
           </mesh>
-          <Html position={[d.x, 0.2, d.z + d.gl / 2 + 1.2]} center className="miasto-etykieta">
+          <Html portal={nakladka} position={[d.x, 0.2, d.z + d.gl / 2 + 1.2]} center className="miasto-etykieta">
             <b>{d.obszar}</b><small>{liczba(d.budynki)} {odmiana(d.budynki, ['dokument', 'dokumenty', 'dokumentów'])}</small>
           </Html>
         </group>
       ))}
-      <Wieza />
+      <Wieza nakladka={nakladka} />
       <group>
         <mesh position={[antena.x, antena.y / 2, antena.z]}>
           <cylinderGeometry args={[0.12, 0.3, antena.y, 6]} />
           <meshBasicMaterial color="#ffb347" />
         </mesh>
-        <Html position={[antena.x, antena.y + 1.4, antena.z]} center className="miasto-etykieta"><b>internet</b></Html>
+        <Html portal={nakladka} position={[antena.x, antena.y + 1.4, antena.z]} center className="miasto-etykieta"><b>internet</b></Html>
       </group>
       {miasto.budynki.map((b) => (
         <BudynekMesh key={b.id} b={b} zrodlo={zrodla.has(b.id)} wybrany={wybrany === b.id} najechany={najechany === b.id}
@@ -125,7 +128,7 @@ function Scena({ miasto, zrodla, zadanie, wybrany, onWybierz }: {
       ))}
       {drony.map((d) => <Dron key={d.klucz} od={wierzcholek} do={d.cel} aktywny={d.aktywny} />)}
       {opisany && (
-        <Html position={[opisany.x, opisany.wys + 0.8, opisany.z]} center className="miasto-etykieta budynek-et">
+        <Html portal={nakladka} position={[opisany.x, opisany.wys + 0.8, opisany.z]} center className="miasto-etykieta budynek-et">
           <b>{opisany.nazwa}</b><small>{opisany.folder || opisany.obszar} · {liczba(opisany.fragmenty)} fragm.</small>
         </Html>
       )}
@@ -148,6 +151,10 @@ type Props = {
 export default function Miasto({ dane, stanGrafu, zrodla, zadanie, wybrany, onWybierz }: Props) {
   const miasto = useMemo(() => (dane ? ukladMiasta(dane) : null), [dane])
   const zrodlaId = useMemo(() => new Set(zrodla.map((z) => `d:${z.sciezka}`)), [zrodla])
+  // Etykiety drei <Html> montujemy w tym divie: domyślny cel (rodzic płótna) bywa jeszcze pusty przy pierwszym
+  // renderze sceny i wtedy pierwsza etykieta nigdy nie trafia na stronę
+  const nakladka = useRef<HTMLDivElement>(null)
+  const portal = nakladka as Nakladka
   if (!miasto) {
     return (
       <div className="miasto">
@@ -159,10 +166,10 @@ export default function Miasto({ dane, stanGrafu, zrodla, zadanie, wybrany, onWy
     return <div className="miasto"><p className="siec-komunikat">Miasto jest puste: dodaj foldery w ustawieniach</p></div>
   }
   return (
-    <div className="miasto">
+    <div className="miasto" ref={nakladka}>
       <Canvas dpr={[1, 2]} camera={{ position: [30, 26, 30], fov: 40 }} onPointerMissed={() => onWybierz(null)}
         gl={{ antialias: true, powerPreference: 'high-performance' }}>
-        <Scena miasto={miasto} zrodla={zrodlaId} zadanie={zadanie} wybrany={wybrany} onWybierz={onWybierz} />
+        <Scena nakladka={portal} miasto={miasto} zrodla={zrodlaId} zadanie={zadanie} wybrany={wybrany} onWybierz={onWybierz} />
       </Canvas>
       <p className="siec-pomoc">Przeciągnij, by obrócić · kółko przybliża · kliknij budynek, by zobaczyć dokument · czerwone: źródła ostatniej odpowiedzi</p>
     </div>

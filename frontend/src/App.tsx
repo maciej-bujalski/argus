@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import Scena from './Scena'
 import { Luk, Oscyloskop, Panel, Widmo, useFps } from './hud/elementy'
 import { powiedz, syntezaDostepna, useRozpoznawanie } from './glos'
+import { useRozpoznawanieLokalne, useTrybGlosu } from './glosLokalny'
 import { dlugaOdpowiedz, liczba, liczbaDz, odmiana } from './format'
 import { usePolaczenie } from './polaczenie'
 import { kolorObszaru } from './uklad'
@@ -75,7 +76,12 @@ export default function App() {
   /* ---------- mowa ---------- */
   const { zapytaj } = p
   const naTekst = useCallback((t: string) => { if (wolny) zapytaj(t) }, [wolny, zapytaj])
-  const glos = useRozpoznawanie({ naTekst, slowoBudzace: 'argus' })
+  const trybGlosu = useTrybGlosu(polaczony)
+  const whisper = trybGlosu.rozpoznawanie === 'whisper'
+  const glosPrzegladarki = useRozpoznawanie({ naTekst, slowoBudzace: 'argus' })
+  const glosLokalny = useRozpoznawanieLokalne({ naTekst, wlaczone: whisper })
+  // Whisper na tym komputerze, gdy serwer go ma; inaczej rozpoznawanie w Chrome (w chmurze Google)
+  const glos = whisper && glosLokalny.dostepne ? glosLokalny : glosPrzegladarki
   const syntezaOk = syntezaDostepna()
   const czasBladu = useMemo(() => godzina(), [glos.blad]) // eslint-disable-line react-hooks/exhaustive-deps
   const lokalne = [
@@ -174,7 +180,7 @@ export default function App() {
 
   const moduly: [string, 'ok' | 'off', string][] = [
     ['Rdzeń językowy', polaczony ? 'ok' : 'off', polaczony ? (p.mozg?.opcje.find((o) => o.nazwa === p.mozg?.aktualny)?.etykieta ?? 'online') : 'offline'],
-    ['Rozpoznawanie mowy', glos.dostepne ? 'ok' : 'off', glos.dostepne ? 'Chrome' : 'brak'],
+    ['Rozpoznawanie mowy', glos.dostepne ? 'ok' : 'off', !glos.dostepne ? 'brak' : glos === glosLokalny ? 'Whisper' : 'Chrome'],
     ['Synteza mowy', syntezaOk ? 'ok' : 'off', syntezaOk ? 'pl-PL' : 'brak'],
     ['Świat wiedzy', swiat ? 'ok' : 'off', swiat ? `${liczba(new Set(swiat.wezly.map((w) => w.obszar)).size)} obsz.` : BRAK],
     ['Graf wiedzy', graf ? 'ok' : 'off', graf ? `${liczba(graf.byty.length)} ${odmiana(graf.byty.length, ['byt', 'byty', 'bytów'])}` : BRAK],
@@ -353,7 +359,7 @@ export default function App() {
             aria-label="Mów"
             onClick={glos.sluchajRaz}
             disabled={!glos.dostepne}
-            title={glos.dostepne ? 'Mów (spacja)' : 'Użyj Chrome'}
+            title={glos.dostepne ? (glos === glosLokalny ? 'Mów (spacja) · Whisper na tym komputerze' : 'Mów (spacja)') : 'Użyj Chrome'}
           >
             <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
           </button>

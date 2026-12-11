@@ -91,7 +91,7 @@ function PytaniaDziennie({ dni }: { dni: DaneMetryk['pytania_dziennie'] }) {
             </g>
           )
         })}
-        <text className="os-x" x={30} y={wys + gora + 14}>{dni[0]?.data.slice(5).replace('-', '.')}</text>
+        <text className="os-x" x={30} y={wys + gora + 14}>{dni[0] ? `${dni[0].data.slice(8, 10)}.${dni[0].data.slice(5, 7)}` : ''}</text>
         <text className="os-x" x={szer + 30} y={wys + gora + 14} textAnchor="end">dziś</text>
       </svg>
       {najechany !== null && dni[najechany] && (

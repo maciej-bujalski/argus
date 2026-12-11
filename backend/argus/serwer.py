@@ -116,10 +116,12 @@ def utworz_aplikacje(
     def dane_swiata():
         return swiat.do_json()
 
+    puste_metryki = Metryki(":memory:")  # gdy metryki są wyłączone: jedna pusta baza zamiast nowej przy każdym zapytaniu
+
     @app.get("/api/metryki")
     def dane_metryk():
         """Widok Dane: użycie (z metryk) i świat wiedzy (z indeksu)."""
-        podsumowanie = (metryki or Metryki(":memory:")).podsumowanie(time.time())
+        podsumowanie = (metryki or puste_metryki).podsumowanie(time.time())
         statystyki = wyszukiwarka.indeks.pliki_statystyki() if wyszukiwarka else []
         obszary: dict[str, dict] = {}
         for wzgledna, obszar, fragmenty, _mtime in statystyki:

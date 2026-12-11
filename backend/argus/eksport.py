@@ -67,7 +67,8 @@ def _pytanie(rng: random.Random, czas: float, metryki: Metryki) -> None:
     zrodla = 0 if blad or rng.random() >= 0.72 else rng.choice([1, 2, 3, 3, 4, 5])
     metryki.zapisz_pytanie(
         czas=czas, mozg=mozg,
-        czas_s=_czas_odpowiedzi(rng, MOZGI_PYTAN[mozg][1], 0.35 if mozg == "lokalny" else 0.5),
+        # błąd nie ma czasu odpowiedzi, tak jak w prawdziwych metrykach (mediana liczy tylko udane)
+        czas_s=None if blad else _czas_odpowiedzi(rng, MOZGI_PYTAN[mozg][1], 0.35 if mozg == "lokalny" else 0.5),
         zrodla=zrodla, najlepszy_wynik=round(rng.uniform(0.45, 0.92), 2) if zrodla else None,
         blad=blad, dlugosc_pytania=int(rng.lognormvariate(math.log(60), 0.5)),
         dlugosc_odpowiedzi=0 if blad else int(rng.lognormvariate(math.log(250 if mozg == "lokalny" else 700), 0.5)),
@@ -146,7 +147,8 @@ def eksportuj(metryki: Metryki, pliki: list[tuple[str, str, int, float]], cel: P
     koniec = max(daty_zdarzen + [dzis])
 
     def w_wymiarze(czas: float) -> date:
-        return max(_data(czas), poczatek)  # bardzo stare daty zostają przypięte do początku wymiaru
+        # daty spoza wymiaru (bardzo stare albo z przyszłości) przypinamy do jego krańców, żeby relacja działała
+        return min(max(_data(czas), poczatek), koniec)
 
     liczby: dict[str, int] = {}
 

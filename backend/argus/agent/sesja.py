@@ -74,6 +74,7 @@ class SesjaAgenta:
         petla = asyncio.get_running_loop()
         kroki: dict[int, tuple[str, str]] = {}  # nr -> (narzędzie, ostatni status), do metryk
         nazwa_mozgu = self.nazwa_mozgu()
+        znane = {n.nazwa for n in self.narzedzia()}
         start = time.time()
         self._agent = Agent(lambda: mozg, self.narzedzia(), zgoda=self._zgoda_z_watku(petla), audyt=self.audyt)
 
@@ -81,7 +82,9 @@ class SesjaAgenta:
             if e.get("typ") == "zadanie_start":
                 self._id_zadania = e["id"]
             elif e.get("typ") == "zadanie_krok":
-                kroki[e["nr"]] = (str(e.get("narzedzie")), e["status"])
+                nazwa = e.get("narzedzie")
+                # nazwa pochodzi od modelu: do metryk tylko znane narzędzia, żeby nie zapisywać dowolnego tekstu
+                kroki[e["nr"]] = (nazwa if nazwa in znane else "nieznane", e["status"])
             elif e.get("typ") in ("zadanie_koniec", "zadanie_blad") and self.metryki is not None:
                 try:
                     self.metryki.zapisz_zadanie(

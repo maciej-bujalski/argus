@@ -420,3 +420,35 @@ def test_router_dolacza_bielika_gdy_ollama_dziala(tmp_path, monkeypatch):
 def test_skroc_sciezke_chowa_katalog_domowy(tmp_path):
     assert glowny.skroc_sciezke(Path.home() / ".argus" / "klucze.json") == "~/.argus/klucze.json"
     assert glowny.skroc_sciezke(Path("/inne/klucze.json")) == "/inne/klucze.json"
+
+
+def test_siec_domowa_slucha_w_sieci_z_kluczem(monkeypatch, tmp_path, capsys):
+    wywolania = _podmien_uvicorn(monkeypatch)
+    monkeypatch.setattr(glowny, "adres_w_sieci", lambda: "192.168.1.20")
+    utworzone = {}
+    prawdziwe = glowny.utworz_aplikacje
+
+    def podglad(*a, **kw):
+        utworzone.update(kw)
+        return prawdziwe(*a, **kw)
+
+    monkeypatch.setattr(glowny, "utworz_aplikacje", podglad)
+    glowny.main(_hash(tmp_path, "--port", "9123", "--siec-domowa"))
+
+    (_, kw), = wywolania
+    assert kw["host"] == "0.0.0.0"
+    dostep = utworzone["dostep"]
+    assert "192.168.1.20" in dostep.hosty
+    assert dostep.klucz == (tmp_path / "klucz_dostepu").read_text()
+    wyjscie = capsys.readouterr().out
+    assert f"http://192.168.1.20:9123/?klucz={dostep.klucz}" in wyjscie
+
+
+def test_bez_siec_domowa_brak_dostepu_z_sieci(monkeypatch, tmp_path):
+    _podmien_uvicorn(monkeypatch)
+    utworzone = {}
+    prawdziwe = glowny.utworz_aplikacje
+    monkeypatch.setattr(glowny, "utworz_aplikacje", lambda *a, **kw: utworzone.update(kw) or prawdziwe(*a, **kw))
+    glowny.main(_hash(tmp_path))
+    assert utworzone["dostep"] is None
+    assert not (tmp_path / "klucz_dostepu").exists()

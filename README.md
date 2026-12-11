@@ -279,6 +279,26 @@ Przy innym porcie Vite też musi wiedzieć, gdzie jest backend: `cd frontend && 
 Serwer słucha tylko na `127.0.0.1`. Po `npm run build` w `frontend/` backend sam podaje zbudowany interfejs
 pod adresem http://127.0.0.1:8765, bez Vite.
 
+### Telefon i tablet
+
+HUD ma układ na wąskie ekrany: poniżej 1100 px panele układają się pod rdzeniem, a strona przewija się
+w pionie. Można go dodać do ekranu głównego (manifest PWA, ikona ARGUS-a).
+
+Żeby otworzyć ARGUS-a na telefonie w tej samej sieci Wi-Fi:
+
+```bash
+cd frontend && npm run build && cd ../backend
+uv run argus --no-demo --siec-domowa
+```
+
+Przy starcie ARGUS wypisuje adres w rodzaju `http://192.168.1.20:8765/?klucz=…`. Klucz jest losowy, leży
+w `~/.argus/klucz_dostepu` (prawa tylko dla właściciela) i nie zmienia się między uruchomieniami. Telefon
+podaje go raz, dostaje ciasteczko (HttpOnly, SameSite=Strict) i dalej działa bez klucza w adresie. Bez klucza
+każde zapytanie z innego urządzenia dostaje 401, a WebSocket jest zamykany. Komputer, na którym działa ARGUS,
+klucza nie potrzebuje. Ograniczenia: połączenie w sieci domowej nie jest szyfrowane (HTTP), więc tryb jest
+przeznaczony tylko dla zaufanej sieci; przeglądarki nie dają mikrofonu stronom bez HTTPS, więc na telefonie
+pytania się wpisuje.
+
 ## Testy
 
 ```bash
@@ -301,6 +321,7 @@ przeszkadzają włączonemu `make dev`. Zrzuty i GIF do README
 backend/argus/
   __main__.py   polecenie `argus`, parametry
   serwer.py     FastAPI: /api/zdrowie, /api/swiat, /api/zrodlo, /api/graf, WebSocket /ws
+  dostep.py     tryb --siec-domowa: klucz dostępu dla telefonu i tabletu
   rozmowa.py    maszyna stanów jednej rozmowy, wyszukiwanie źródeł przed odpowiedzią
   mozg.py       MozgLokalny (cytaty bez modelu), MozgOllama (/api/chat, strumień), MozgClaude (claude -p) i MozgAtrapa
   router.py     MozgOpenAI (API zgodne z OpenAI, strumień SSE) i MozgRouter (kolejka darmowych modeli)

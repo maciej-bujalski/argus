@@ -3,12 +3,14 @@
 
 import argparse
 import re
+import socket
 import time
 import tomllib
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
+from argus.dostep import DostepDomowy, adres_w_sieci, klucz_dostepu
 from argus.demo import generuj_swiat_demo, ustawienia_demo
 from argus.graf.budowa import zbuduj_graf
 from argus.graf.model import Graf
@@ -52,6 +54,11 @@ def parsuj_argumenty(argv: list[str] | None = None) -> argparse.Namespace:
         help=f"nazwa modelu (claude: sonnet; ollama: {MODEL_OLLAMY})",
     )
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument(
+        "--siec-domowa",
+        action="store_true",
+        help="dostęp z telefonu i tabletu w sieci domowej (z kluczem dostępu); bez flagi tylko ten komputer",
+    )
     parser.add_argument(
         "--embedder",
         choices=["hash", "st"],
@@ -264,10 +271,26 @@ def main(argv: list[str] | None = None) -> None:
     swiat, wyszukiwarka, graf = przygotuj_swiat(args)
     frontend = DIST if DIST.is_dir() else None
     wybor = zbuduj_wybor(args, swiat)
-    app = utworz_aplikacje(wybor.utworz, swiat, frontend, wyszukiwarka, graf, wybor_mozgu=wybor)
-    # Tylko localhost: asystent zna dane osobiste, nie wystawiamy go do sieci.
+    dostep = przygotuj_dostep(args, frontend is not None) if args.siec_domowa else None
+    app = utworz_aplikacje(wybor.utworz, swiat, frontend, wyszukiwarka, graf, wybor_mozgu=wybor, dostep=dostep)
+    # Domyślnie tylko localhost: asystent zna dane osobiste. Sieć domowa tylko na życzenie i z kluczem.
     # Krótki limit zamykania: otwarte WebSockety nie mogą blokować Ctrl+C.
-    uvicorn.run(app, host="127.0.0.1", port=args.port, timeout_graceful_shutdown=2)
+    host = "0.0.0.0" if dostep else "127.0.0.1"
+    uvicorn.run(app, host=host, port=args.port, timeout_graceful_shutdown=2)
+
+
+def przygotuj_dostep(args: argparse.Namespace, jest_frontend: bool) -> DostepDomowy:
+    """Klucz dostępu i adres dla telefonu; wypisuje, co otworzyć na drugim urządzeniu."""
+    klucz = klucz_dostepu(args.katalog / "klucz_dostepu")
+    adres = adres_w_sieci()
+    hosty = tuple(h for h in (adres, f"{socket.gethostname().split('.')[0]}.local") if h)
+    print("Sieć domowa: ARGUS słucha też w sieci lokalnej. Na telefonie otwórz (adres zawiera klucz, nie udostępniaj go):")
+    print(f"  http://{adres or '<adres-IP-tego-komputera>'}:{args.port}/?klucz={klucz}")
+    print("  Połączenie w sieci domowej nie jest szyfrowane; mikrofon w przeglądarce telefonu działa tylko przez HTTPS, "
+          "więc tam pytania się wpisuje.")
+    if not jest_frontend:
+        print("Ostrzeżenie: brak zbudowanego HUD-a (frontend/dist). Zbuduj go: cd frontend && npm run build")
+    return DostepDomowy(hosty=hosty, klucz=klucz)
 
 
 if __name__ == "__main__":

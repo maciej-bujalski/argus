@@ -12,10 +12,11 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from argus.dostep import COOKIE, DostepDomowy, klucz_poprawny, z_tego_komputera
 from argus.graf.model import Graf
 from argus.mozg import Mozg
 from argus.rozmowa import Rozmowa
@@ -30,7 +31,7 @@ HOSTY_LOKALNE = ("localhost", "127.0.0.1")
 _ORIGIN_LOKALNY = {"localhost", "127.0.0.1", "::1"}
 
 
-def origin_dozwolony(origin: str | None) -> bool:
+def origin_dozwolony(origin: str | None, dodatkowe: tuple[str, ...] = ()) -> bool:
     """Brak Origin (klient spoza przeglądarki) albo lokalna nazwa hosta, dowolny port.
 
     Przeglądarka dokłada Origin do każdego WebSocketu, a WebSocket nie podlega polityce
@@ -39,7 +40,8 @@ def origin_dozwolony(origin: str | None) -> bool:
     if origin is None:
         return True
     try:
-        return urlsplit(origin).hostname in _ORIGIN_LOKALNY
+        host = urlsplit(origin).hostname
+        return host in _ORIGIN_LOKALNY or host in dodatkowe
     except ValueError:
         return False
 
@@ -51,11 +53,35 @@ def utworz_aplikacje(
     wyszukiwarka: Wyszukiwarka | None = None,
     graf: Graf | None = None,
     wybor_mozgu: WyborMozgu | None = None,
+    dostep: DostepDomowy | None = None,
 ) -> FastAPI:
-    """wybor_mozgu: gdy podany, HUD może przełączać mózg (zdarzenie i polecenie `mozg`)."""
+    """wybor_mozgu: gdy podany, HUD może przełączać mózg (zdarzenie i polecenie `mozg`).
+    dostep: tryb sieci domowej (inne urządzenia z kluczem dostępu); bez niego tylko ten komputer."""
     app = FastAPI(title="A.R.G.U.S")
-    # Ochrona przed DNS rebindingiem: obca nazwa w nagłówku Host dostaje 400
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(HOSTY_LOKALNE))
+    hosty_domowe = dostep.hosty if dostep else ()
+
+    def wpuszczony(adres: str | None, ciasteczko: str | None) -> bool:
+        return dostep is None or z_tego_komputera(adres) or klucz_poprawny(ciasteczko, dostep)
+
+    @app.middleware("http")
+    async def klucz_dla_innych_urzadzen(request: Request, call_next):
+        """W sieci domowej: telefon raz podaje ?klucz=..., potem wystarcza ciasteczko."""
+        adres = request.client.host if request.client else None
+        if dostep is None or z_tego_komputera(adres):
+            return await call_next(request)
+        podany = request.query_params.get("klucz")
+        if podany is not None:
+            if not klucz_poprawny(podany, dostep):
+                return PlainTextResponse("Zły klucz dostępu.", status_code=401)
+            odpowiedz = RedirectResponse(request.url.path, status_code=303)
+            odpowiedz.set_cookie(COOKIE, dostep.klucz, max_age=30 * 24 * 3600, httponly=True, samesite="strict")
+            return odpowiedz
+        if not wpuszczony(adres, request.cookies.get(COOKIE)):
+            return PlainTextResponse(
+                "Brak dostępu. Otwórz adres z kluczem, który ARGUS wypisał przy starcie (…/?klucz=…).",
+                status_code=401,
+            )
+        return await call_next(request)
 
     @app.middleware("http")
     async def tylko_swoje_strony(request: Request, call_next):
@@ -66,10 +92,13 @@ def utworz_aplikacje(
         """
         if request.url.path.startswith("/api/") and (
             request.headers.get("sec-fetch-site") == "cross-site"
-            or not origin_dozwolony(request.headers.get("origin"))
+            or not origin_dozwolony(request.headers.get("origin"), hosty_domowe)
         ):
             return JSONResponse({"detail": "Obce pochodzenie zapytania"}, status_code=403)
         return await call_next(request)
+
+    # Dodany na końcu, więc działa jako pierwszy. Ochrona przed DNS rebindingiem: obca nazwa w Host dostaje 400
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=[*HOSTY_LOKALNE, *hosty_domowe])
 
     @app.get("/api/zdrowie")
     def zdrowie():
@@ -93,8 +122,11 @@ def utworz_aplikacje(
 
     @app.websocket("/ws")
     async def kanal(ws: WebSocket):
-        if not origin_dozwolony(ws.headers.get("origin")):
+        if not origin_dozwolony(ws.headers.get("origin"), hosty_domowe):
             await ws.close(code=1008)  # naruszenie polityki: obca strona w przeglądarce
+            return
+        if not wpuszczony(ws.client.host if ws.client else None, ws.cookies.get(COOKIE)):
+            await ws.close(code=1008)  # inne urządzenie bez klucza dostępu
             return
         await ws.accept()
         blokada = asyncio.Lock()  # jedno wysyłanie naraz (odbiór i odpowiedź piszą równolegle)

@@ -25,6 +25,7 @@ dev = [
 
 [project.scripts]
 argus = "argus.__main__:main"
+argus-synchronizuj = "argus.synchronizacja:main"
 
 [build-system]
 requires = ["hatchling"]

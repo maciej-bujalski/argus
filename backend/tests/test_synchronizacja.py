@@ -1,0 +1,154 @@
+"""argus-synchronizuj: dokumenty z Maca na serwer w chmurze (tylko to, co i tak trafiłoby do indeksu)."""
+
+from pathlib import Path
+
+import pytest
+
+from argus import synchronizacja as sync
+from argus.wiedza.ustawienia import FolderSwiata, Ustawienia, UstawieniaChmury, wczytaj_ustawienia
+
+CHMURA = UstawieniaChmury(adres="argus.twoj-tailnet.ts.net", serwer="argus", dozwoleni=("ty@example.com",))
+
+
+def _folder(tmp_path: Path, nazwa: str = "Aplikacja moje") -> Path:
+    korzen = tmp_path / nazwa
+    (korzen / "projekt" / "dane").mkdir(parents=True)
+    (korzen / "notatka.md").write_text("# Notatka", encoding="utf-8")
+    (korzen / "projekt" / "README.md").write_text("opis", encoding="utf-8")
+    (korzen / "projekt" / "dane" / "wynik.sql").write_text("select 1", encoding="utf-8")
+    (korzen / ".env").write_text("SEKRET=1", encoding="utf-8")
+    (korzen / "moje_hasła.txt").write_text("x", encoding="utf-8")
+    (korzen / "projekt" / "prywatne.md").write_text("x", encoding="utf-8")
+    (korzen / "zdjecie.jpg").write_bytes(b"\xff\xd8")
+    return korzen
+
+
+def _ustawienia(tmp_path: Path, **kw) -> Ustawienia:
+    korzen = _folder(tmp_path)
+    return Ustawienia(foldery=(FolderSwiata(korzen, "projekty"),), wykluczenia=("prywatne.md",), chmura=CHMURA, **kw)
+
+
+def test_filtr_tylko_pliki_z_indeksu(tmp_path):
+    (wysylka,) = sync.plan_synchronizacji(_ustawienia(tmp_path))
+    linie = wysylka.filtr.splitlines()
+    assert "+ /notatka.md" in linie
+    assert "+ /projekt/" in linie and "+ /projekt/dane/" in linie
+    assert "+ /projekt/dane/wynik.sql" in linie
+    assert linie[-1] == "- *"  # reszta nie wychodzi z Maca
+    tekst = wysylka.filtr
+    for nie in (".env", "hasła", "prywatne.md", "zdjecie.jpg"):
+        assert nie not in tekst
+
+
+def test_cel_w_dokumentach_serwera(tmp_path):
+    (wysylka,) = sync.plan_synchronizacji(_ustawienia(tmp_path))
+    assert wysylka.nazwa == "Aplikacja moje"
+    assert wysylka.zrodlo == (tmp_path / "Aplikacja moje").resolve()
+
+
+def test_rsync_lustro_z_odstepem(tmp_path):
+    (wysylka,) = sync.plan_synchronizacji(_ustawienia(tmp_path))
+    polecenie = sync.polecenie_rsync(wysylka, "ubuntu@argus", Path("/tmp/filtr.txt"))
+    assert polecenie[0] == "rsync"
+    assert "-a" in polecenie and "--delete" in polecenie and "--delete-excluded" in polecenie
+    assert "--include-from=/tmp/filtr.txt" in polecenie
+    zrodlo, cel = polecenie[-2:]
+    assert zrodlo.endswith("Aplikacja moje/")  # ukośnik: zawartość folderu, nie sam folder
+    # openrsync przekazuje ścieżkę przez zdalną powłokę, więc odstęp jest w cudzysłowie
+    assert cel == "ubuntu@argus:'.argus/dokumenty/Aplikacja moje/'"
+
+
+def test_cel_ssh_z_uzytkownikiem():
+    assert sync.cel_ssh(CHMURA) == "ubuntu@argus"
+    inny = UstawieniaChmury(adres="a.x.ts.net", serwer="maciej@serwer", dozwoleni=())
+    assert sync.cel_ssh(inny) == "maciej@serwer"
+
+
+def test_nazwa_z_gwiazdka_pominieta(tmp_path, capsys):
+    u = _ustawienia(tmp_path)
+    (u.foldery[0].sciezka / "dziwny*plik.md").write_text("x", encoding="utf-8")
+    (wysylka,) = sync.plan_synchronizacji(u)
+    assert "dziwny" not in wysylka.filtr
+    assert wysylka.pominiete == ["dziwny*plik.md"]
+
+
+def test_ustawienia_serwera_wczytywalne(tmp_path):
+    u = _ustawienia(tmp_path, model="intfloat/multilingual-e5-small", wlasciciel="Maciej \"M\" B")
+    tekst = sync.ustawienia_serwera(u)
+    plik = tmp_path / "serwer.toml"
+    plik.write_text(tekst, encoding="utf-8")
+    na_serwerze = wczytaj_ustawienia(plik)
+    assert na_serwerze.foldery[0].sciezka == Path("/dane/dokumenty/Aplikacja moje")
+    assert na_serwerze.foldery[0].obszar == "projekty"
+    assert na_serwerze.wykluczenia == ("prywatne.md",)
+    assert na_serwerze.model == "intfloat/multilingual-e5-small"
+    assert na_serwerze.wlasciciel == "Maciej \"M\" B"
+    assert na_serwerze.chmura == CHMURA
+
+
+def test_bez_sekcji_chmura_blad(tmp_path):
+    u = Ustawienia(foldery=(), wykluczenia=())
+    with pytest.raises(ValueError, match=r"\[chmura\]"):
+        sync.plan_synchronizacji(u)
+
+
+def test_na_sucho_nic_nie_uruchamia(tmp_path, monkeypatch, capsys):
+    u = _ustawienia(tmp_path)
+    katalog = tmp_path / "argus"
+    katalog.mkdir()
+    monkeypatch.setattr(sync, "wczytaj_ustawienia", lambda plik: u)
+    wywolania = []
+    monkeypatch.setattr(sync.subprocess, "run", lambda *a, **k: wywolania.append(a))
+    sync.main(["--katalog", str(katalog), "--na-sucho"])
+    assert wywolania == []
+    assert "rsync" in capsys.readouterr().out
+
+
+def test_kolejnosc_krokow(tmp_path, monkeypatch):
+    u = _ustawienia(tmp_path)
+    katalog = tmp_path / "argus"
+    katalog.mkdir()
+    monkeypatch.setattr(sync, "wczytaj_ustawienia", lambda plik: u)
+    wywolania = []
+
+    class Wynik:
+        returncode = 0
+
+    def run(polecenie, **kw):
+        wywolania.append((polecenie, kw.get("input")))
+        return Wynik()
+
+    monkeypatch.setattr(sync.subprocess, "run", run)
+    sync.main(["--katalog", str(katalog)])
+    pierwsze = [p[0] if p[0] != "ssh" else "ssh:" + p[-1].split()[0] for p, _ in wywolania]
+    assert pierwsze == ["ssh:mkdir", "rsync", "ssh:cat", "ssh:docker", "rsync"]
+    _, toml = wywolania[2]
+    assert b"/dane/dokumenty/Aplikacja moje" in toml
+    kopia = wywolania[-1][0]
+    assert "--exclude=dokumenty" in kopia and "--exclude=hf" in kopia
+    assert kopia[-1] == str(katalog / "kopia-chmury") + "/"
+
+
+def test_blad_rsync_przerywa(tmp_path, monkeypatch):
+    u = _ustawienia(tmp_path)
+    katalog = tmp_path / "argus"
+    katalog.mkdir()
+    monkeypatch.setattr(sync, "wczytaj_ustawienia", lambda plik: u)
+
+    class Wynik:
+        returncode = 0
+
+    class Blad:
+        returncode = 23
+
+    wywolania = []
+
+    def run(polecenie, **kw):
+        wywolania.append(polecenie[0])
+        return Blad() if polecenie[0] == "rsync" else Wynik()
+
+    monkeypatch.setattr(sync.subprocess, "run", run)
+    with pytest.raises(SystemExit) as wyjscie:
+        sync.main(["--katalog", str(katalog)])
+    assert wyjscie.value.code == 1
+    assert wywolania == ["ssh", "rsync"]  # bez restartu serwera na niepełnych danych

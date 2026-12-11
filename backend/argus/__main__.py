@@ -11,6 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from argus.agent.audyt import Audyt
+from argus.metryki import Metryki
 from argus.agent.narzedzia import zbuduj_narzedzia
 from argus.dostep import DostepDomowy, adres_w_sieci, klucz_dostepu
 from argus.demo import generuj_swiat_demo, ustawienia_demo
@@ -279,6 +280,8 @@ def main(argv: list[str] | None = None) -> None:
         # Agent: notatki zapisuje tylko w ~/.argus/workspace, każde wywołanie narzędzia trafia do audytu
         narzedzia_agenta=lambda: zbuduj_narzedzia(wyszukiwarka, args.katalog / "workspace"),
         audyt=Audyt(args.katalog / "audyt.jsonl"),
+        # demo ma osobne metryki, żeby klikanie po świecie Ady nie mieszało się z Twoim użyciem
+        metryki=Metryki(args.katalog / ("metryki-demo.sqlite" if args.demo else "metryki.sqlite")),
     )
     # Domyślnie tylko localhost: asystent zna dane osobiste. Sieć domowa tylko na życzenie i z kluczem.
     # Krótki limit zamykania: otwarte WebSockety nie mogą blokować Ctrl+C.

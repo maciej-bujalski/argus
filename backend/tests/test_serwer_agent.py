@@ -160,3 +160,28 @@ def test_padniety_watek_agenta_konczy_zadanie_w_hud(monkeypatch):
         ws.send_json({"typ": "zadanie", "tekst": "x"})
         z = do_typu(ws, "zadanie_blad")
     assert z[-1] == {"typ": "zadanie_blad", "id": "abc", "tekst": "Agent przestał działać."}
+
+
+def test_zadanie_trafia_do_metryk_i_api_metryk():
+    from argus.metryki import Metryki
+
+    metryki = Metryki(":memory:")
+    app = utworz_aplikacje(lambda: Skrypt([krok(narzedzie="szukaj", argumenty={"fraza": "x"}), krok(odpowiedz="ok")]),
+                           generuj_swiat_demo(), narzedzia_agenta=narzedzia([]), metryki=metryki)
+    k = TestClient(app, base_url="http://localhost")
+    with polacz(k) as ws:
+        ws.send_json({"typ": "zadanie", "tekst": "x"})
+        do_typu(ws, "zadanie_koniec")
+    zadania = metryki.tabele()["zadania"]
+    assert zadania[0]["wynik"] == "koniec" and zadania[0]["liczba_krokow"] == 1
+    assert metryki.tabele()["kroki"][0]["narzedzie"] == "szukaj"
+    dane = k.get("/api/metryki").json()
+    assert dane["kpi"]["zadania_7d"] == 1
+    assert dane["narzedzia"][0]["narzedzie"] == "szukaj"
+    assert "swiat" in dane
+
+
+def test_api_metryk_bez_metryk_jest_puste():
+    k = TestClient(utworz_aplikacje(lambda: Skrypt([]), generuj_swiat_demo()), base_url="http://localhost")
+    dane = k.get("/api/metryki").json()
+    assert dane["kpi"]["pytania_7d"] == 0

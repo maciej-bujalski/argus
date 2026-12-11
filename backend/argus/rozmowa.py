@@ -17,6 +17,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Literal
 
+from argus.metryki import Metryki
 from argus.mozg import BladMozgu, Mozg
 from argus.swiat import Swiat, dobierz_fokus, wezel_zrodla
 from argus.wiedza.szukaj import Trafienie, Wyszukiwarka
@@ -98,6 +99,9 @@ class Rozmowa:
         wyslij: Callable[[dict], Awaitable[None]],
         zegar: Callable[[], float] = time.monotonic,
         wyszukiwarka: Wyszukiwarka | None = None,
+        metryki: "Metryki | None" = None,
+        nazwa_mozgu: Callable[[], str] = lambda: "mozg",
+        czas_teraz: Callable[[], float] = time.time,
     ):
         self.mozg = mozg
         self.swiat = swiat
@@ -105,6 +109,9 @@ class Rozmowa:
         self.zegar = zegar
         self.wyszukiwarka = wyszukiwarka
         self.stan: Stan = "czuwanie"
+        self.metryki = metryki
+        self.nazwa_mozgu = nazwa_mozgu
+        self.czas_teraz = czas_teraz
 
     async def _dziennik(self, tekst: str, rodzaj: str = "info") -> None:
         await self.wyslij(
@@ -138,6 +145,7 @@ class Rozmowa:
         start = self.zegar()
         # Stan zmieniamy od razu (bez await), żeby drugie pytanie widziało zajętość
         self.stan = "mysle"
+        trafione: list[Trafienie] = []
         try:
             await self.wyslij({"typ": "pytanie", "tekst": tekst})
             await self.wyslij({"typ": "stan", "stan": "mysle"})
@@ -151,6 +159,7 @@ class Rozmowa:
                 nazwa = next((w.nazwa for w in self.swiat.wezly if w.id == wezel), wezel)
                 await self._dziennik(f"Zapytanie → {nazwa}", "akcent")
 
+            trafione = trafienia
             fragmenty: list[str] = []
             async with contextlib.aclosing(self._czytaj_mozg(zbuduj_pytanie(tekst, trafienia))) as strumien:
                 async for kawalek in strumien:
@@ -159,6 +168,7 @@ class Rozmowa:
 
             await self._komunikaty_mozgu()
             czas_s = round(self.zegar() - start, 1)
+            self._zapisz_metryke(tekst, trafione, czas_s, "".join(fragmenty), blad=False)
             # Stan "mowie" ustawiamy PRZED wysłaniem odpowiedzi: przeglądarka może zacząć
             # czytać i oddać mowienie_koniec, zanim dojdzie do nas kolejne await.
             self.stan = "mowie"
@@ -172,11 +182,25 @@ class Rozmowa:
             self.stan = "czuwanie"
             raise
         except BladMozgu as e:
+            self._zapisz_metryke(tekst, trafione, None, "", blad=True)
             await self._komunikaty_mozgu()
             await self._wroc_po_bledzie(str(e))
         except Exception:
             logger.exception("Nieoczekiwany błąd podczas odpowiedzi")
             await self._wroc_po_bledzie("Wystąpił nieoczekiwany błąd. Spróbuj ponownie.")
+
+    def _zapisz_metryke(self, pytanie: str, trafienia: list[Trafienie], czas_s: float | None, odpowiedz: str,
+                        blad: bool) -> None:
+        """Liczby o pytaniu do metryk (bez treści). Awaria zapisu nie psuje rozmowy."""
+        if self.metryki is None:
+            return
+        try:
+            self.metryki.zapisz_pytanie(
+                czas=self.czas_teraz(), mozg=self.nazwa_mozgu(), czas_s=czas_s, zrodla=len(trafienia),
+                najlepszy_wynik=max((t.wynik for t in trafienia), default=None), blad=blad,
+                dlugosc_pytania=len(pytanie), dlugosc_odpowiedzi=len(odpowiedz))
+        except Exception:  # noqa: BLE001
+            logger.exception("Nie udało się zapisać metryki pytania")
 
     async def _komunikaty_mozgu(self) -> None:
         """Wpisy od mózgu do dziennika (router mówi, kto odpowiada i czemu przełączył)."""

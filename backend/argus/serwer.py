@@ -21,6 +21,7 @@ from argus.agent.narzedzia import Narzedzie
 from argus.agent.sesja import SesjaAgenta
 from argus.dostep import COOKIE, DostepDomowy, ciasteczko_poprawne, klucz_poprawny, wartosc_ciasteczka, z_tego_komputera
 from argus.graf.model import Graf
+from argus.metryki import Metryki
 from argus.mozg import Mozg
 from argus.rozmowa import Rozmowa
 from argus.swiat import Swiat
@@ -59,6 +60,7 @@ def utworz_aplikacje(
     dostep: DostepDomowy | None = None,
     narzedzia_agenta: Callable[[], list[Narzedzie]] | None = None,
     audyt: Audyt | None = None,
+    metryki: Metryki | None = None,
 ) -> FastAPI:
     """wybor_mozgu: gdy podany, HUD może przełączać mózg (zdarzenie i polecenie `mozg`).
     dostep: tryb sieci domowej (inne urządzenia z kluczem dostępu); bez niego tylko ten komputer."""
@@ -114,6 +116,26 @@ def utworz_aplikacje(
     def dane_swiata():
         return swiat.do_json()
 
+    @app.get("/api/metryki")
+    def dane_metryk():
+        """Widok Dane: użycie (z metryk) i świat wiedzy (z indeksu)."""
+        podsumowanie = (metryki or Metryki(":memory:")).podsumowanie(time.time())
+        statystyki = wyszukiwarka.indeks.pliki_statystyki() if wyszukiwarka else []
+        obszary: dict[str, dict] = {}
+        for wzgledna, obszar, fragmenty, _mtime in statystyki:
+            o = obszary.setdefault(obszar, {"obszar": obszar, "pliki": 0, "fragmenty": 0})
+            o["pliki"] += 1
+            o["fragmenty"] += fragmenty
+        typy: dict[str, int] = {}
+        for wzgledna, *_ in statystyki:
+            roz = Path(wzgledna).suffix.lower().lstrip(".") or "bez rozszerzenia"
+            typy[roz] = typy.get(roz, 0) + 1
+        podsumowanie["swiat"] = {
+            "obszary": sorted(obszary.values(), key=lambda o: (-o["pliki"], o["obszar"])),
+            "typy": [{"typ": t, "pliki": n} for t, n in sorted(typy.items(), key=lambda x: (-x[1], x[0]))],
+        }
+        return podsumowanie
+
     @app.get("/api/graf")
     def dane_grafu():
         return (graf or Graf((), ())).do_json()
@@ -147,7 +169,8 @@ def utworz_aplikacje(
 
         # Każde połączenie ma własną rozmowę i własny mózg (osobna sesja modelu)
         rozmowa = Rozmowa(
-            fabryka_mozgu(), swiat, wyslij, zegar=time.monotonic, wyszukiwarka=wyszukiwarka
+            fabryka_mozgu(), swiat, wyslij, zegar=time.monotonic, wyszukiwarka=wyszukiwarka,
+            metryki=metryki, nazwa_mozgu=lambda: aktualny_mozg or "mozg",
         )
         zadania: set[asyncio.Task] = set()
 
@@ -202,6 +225,8 @@ def utworz_aplikacje(
             lambda: wybor_mozgu.utworz(aktualny_mozg) if wybor_mozgu else fabryka_mozgu(),
             narzedzia_agenta,
             audyt,
+            metryki=metryki,
+            nazwa_mozgu=lambda: aktualny_mozg or "mozg",
         )
         if wybor_mozgu is not None:
             await wyslij_mozg()

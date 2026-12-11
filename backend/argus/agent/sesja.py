@@ -8,11 +8,13 @@ na obiekcie Future (bez odpowiedzi przez LIMIT_ZGODY_S traktujemy ją jak odmow�
 import asyncio
 import concurrent.futures
 import logging
+import time
 from collections.abc import Awaitable, Callable
 
 from argus.agent.audyt import Audyt
 from argus.agent.narzedzia import Narzedzie
 from argus.agent.petla import Agent
+from argus.metryki import Metryki
 from argus.mozg import Mozg, MozgAtrapa, MozgLokalny
 
 logger = logging.getLogger(__name__)
@@ -29,12 +31,16 @@ class SesjaAgenta:
         narzedzia: Callable[[], list[Narzedzie]] | None,
         audyt: Audyt | None = None,
         limit_zgody_s: float = LIMIT_ZGODY_S,
+        metryki: "Metryki | None" = None,
+        nazwa_mozgu: Callable[[], str] = lambda: "mozg",
     ):
         self.wyslij = wyslij
         self.fabryka_mozgu = fabryka_mozgu
         self.narzedzia = narzedzia
         self.audyt = audyt
         self.limit_zgody_s = limit_zgody_s
+        self.metryki = metryki
+        self.nazwa_mozgu = nazwa_mozgu
         self._agent: Agent | None = None
         self._zadanie: asyncio.Task | None = None
         self._prosby: dict[str, concurrent.futures.Future] = {}
@@ -66,11 +72,24 @@ class SesjaAgenta:
             await self._blad("Agent potrzebuje modelu językowego: wybierz mózg Darmowe, Bielik albo Claude.")
             return
         petla = asyncio.get_running_loop()
+        kroki: dict[int, tuple[str, str]] = {}  # nr -> (narzędzie, ostatni status), do metryk
+        nazwa_mozgu = self.nazwa_mozgu()
+        start = time.time()
         self._agent = Agent(lambda: mozg, self.narzedzia(), zgoda=self._zgoda_z_watku(petla), audyt=self.audyt)
 
         def zdarzenie(e: dict) -> None:
             if e.get("typ") == "zadanie_start":
                 self._id_zadania = e["id"]
+            elif e.get("typ") == "zadanie_krok":
+                kroki[e["nr"]] = (str(e.get("narzedzie")), e["status"])
+            elif e.get("typ") in ("zadanie_koniec", "zadanie_blad") and self.metryki is not None:
+                try:
+                    self.metryki.zapisz_zadanie(
+                        czas=start, mozg=nazwa_mozgu, czas_s=round(time.time() - start, 1),
+                        wynik="koniec" if e["typ"] == "zadanie_koniec" else "blad",
+                        kroki=[kroki[nr] for nr in sorted(kroki)])
+                except Exception:  # noqa: BLE001 - metryki nie mogą zatrzymać zadania
+                    logger.exception("Nie udało się zapisać metryki zadania")
             try:
                 asyncio.run_coroutine_threadsafe(self.wyslij(e), petla).result(timeout=10)
             except Exception:  # noqa: BLE001 - zamknięte połączenie albo pętla: agent i tak kończy

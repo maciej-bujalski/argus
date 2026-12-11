@@ -358,3 +358,28 @@ def test_komunikaty_mozgu_trafiaja_do_dziennika_takze_po_bledzie():
 
     teksty = [e["tekst"] for e in asyncio.run(scenariusz()) if e["typ"] == "dziennik"]
     assert "Groq: limit wyczerpany, przełączam dalej" in teksty
+
+
+def test_metryki_pytania_bez_tresci():
+    from argus.metryki import Metryki
+
+    metryki = Metryki(":memory:")
+
+    async def scenariusz():
+        zdarzenia = []
+
+        async def wyslij(z):
+            zdarzenia.append(z)
+
+        rozmowa = Rozmowa(MozgAtrapa(["Tak."], opoznienie_s=0), generuj_swiat_demo(), wyslij,
+                          metryki=metryki, nazwa_mozgu=lambda: "atrapa", czas_teraz=lambda: 1000.0)
+        await rozmowa.zapytaj("sekretne pytanie")
+        rozmowa.mozg = MozgBlad(BladMozgu("x"))
+        rozmowa.stan = "czuwanie"
+        await rozmowa.zapytaj("drugie")
+
+    asyncio.run(scenariusz())
+    pytania = metryki.tabele()["pytania"]
+    assert [(p["mozg"], p["blad"], p["czas"]) for p in pytania] == [("atrapa", 0, 1000.0), ("atrapa", 1, 1000.0)]
+    assert pytania[0]["dlugosc_pytania"] == len("sekretne pytanie") and pytania[0]["dlugosc_odpowiedzi"] == 4
+    assert "sekretne" not in str(pytania)

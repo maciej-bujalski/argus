@@ -19,6 +19,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from argus.agent.audyt import Audyt
 from argus.agent.narzedzia import Narzedzie
 from argus.agent.sesja import SesjaAgenta
+from argus.chmura import NAGLOWEK_LOGINU, DostepChmury, login_dozwolony
 from argus.dostep import COOKIE, DostepDomowy, ciasteczko_poprawne, klucz_poprawny, wartosc_ciasteczka, z_tego_komputera
 from argus.glos.rozpoznawanie import CZESTOTLIWOSC, MAKS_SEKUND, BladNagrania, Rozpoznawacz, dekoduj_pcm
 from argus.graf.model import Graf
@@ -63,14 +64,28 @@ def utworz_aplikacje(
     audyt: Audyt | None = None,
     metryki: Metryki | None = None,
     rozpoznawacz: Rozpoznawacz | None = None,
+    chmura: DostepChmury | None = None,
 ) -> FastAPI:
     """wybor_mozgu: gdy podany, HUD może przełączać mózg (zdarzenie i polecenie `mozg`).
-    dostep: tryb sieci domowej (inne urządzenia z kluczem dostępu); bez niego tylko ten komputer."""
+    dostep: tryb sieci domowej (inne urządzenia z kluczem dostępu); bez niego tylko ten komputer.
+    chmura: serwer za `tailscale serve`, wpuszcza tylko loginy z listy (wyklucza się z `dostep`)."""
+    if chmura and dostep:
+        raise ValueError("Tryb chmury i sieci domowej wykluczają się")
     app = FastAPI(title="A.R.G.U.S")
-    hosty_domowe = dostep.hosty if dostep else ()
+    hosty_domowe = dostep.hosty if dostep else chmura.hosty if chmura else ()
 
-    def wpuszczony(adres: str | None, ciasteczko: str | None) -> bool:
+    def wpuszczony(adres: str | None, ciasteczko: str | None, login: str | None = None) -> bool:
+        if chmura:
+            # za Tailscale każde zapytanie przychodzi z pętli, więc adres o niczym nie świadczy
+            return login_dozwolony(login, chmura)
         return dostep is None or z_tego_komputera(adres) or ciasteczko_poprawne(ciasteczko, dostep)
+
+    @app.middleware("http")
+    async def tylko_moje_konto(request: Request, call_next):
+        """Tryb chmury: bez loginu Tailscale z listy tylko /api/zdrowie (healthcheck Dockera)."""
+        if chmura and request.url.path != "/api/zdrowie" and not wpuszczony(None, None, request.headers.get(NAGLOWEK_LOGINU)):
+            return PlainTextResponse("Brak dostępu. Wejdź z urządzenia zalogowanego do swojego tailnetu.", status_code=401)
+        return await call_next(request)
 
     @app.middleware("http")
     async def klucz_dla_innych_urzadzen(request: Request, call_next):
@@ -205,7 +220,7 @@ def utworz_aplikacje(
         if not origin_dozwolony(ws.headers.get("origin"), hosty_domowe):
             await ws.close(code=1008)  # naruszenie polityki: obca strona w przeglądarce
             return
-        if not wpuszczony(ws.client.host if ws.client else None, ws.cookies.get(COOKIE)):
+        if not wpuszczony(ws.client.host if ws.client else None, ws.cookies.get(COOKIE), ws.headers.get(NAGLOWEK_LOGINU)):
             await ws.close(code=1008)  # inne urządzenie bez klucza dostępu
             return
         await ws.accept()

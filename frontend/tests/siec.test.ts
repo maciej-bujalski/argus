@@ -268,9 +268,14 @@ describe('układ w skupiskach', () => {
       relacje.push({ od: `d:${d % 3}/${d}.md`, do: `d:${(d + 3) % 3}/${(d + 3) % 177}.md`, rodzaj: 'podobny', waga: 0.7 })
     }
     const duze: GrafDane = { byty, relacje, statystyki: { byty: byty.length, relacje: relacje.length, pominiete_byty: 0 } }
-    const start = performance.now()
-    zbudujGraf(duze)
-    expect(performance.now() - start).toBeLessThan(1000)
+    // najlepszy z trzech pomiarów: chwilowe obciążenie maszyny (CI, równoległe testy) nie zawala testu,
+    // a prawdziwe spowolnienie algorytmu (np. kwadratowe) i tak przekroczy limit w każdym pomiarze
+    const czasy = [0, 1, 2].map(() => {
+      const start = performance.now()
+      zbudujGraf(duze)
+      return performance.now() - start
+    })
+    expect(Math.min(...czasy)).toBeLessThan(1000)
   })
 })
 

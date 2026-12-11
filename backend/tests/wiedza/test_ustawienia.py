@@ -89,3 +89,41 @@ def test_ta_sama_nazwa_folderu_bez_wzgledu_na_wielkosc_liter(tmp_path):
     )
     with pytest.raises(ValueError):
         wczytaj_ustawienia(plik)
+
+
+def _chmura(tmp_path, tresc: str):
+    plik = tmp_path / "ustawienia.toml"
+    plik.write_text(tresc, encoding="utf-8")
+    return wczytaj_ustawienia(plik)
+
+
+def test_chmura_wczytana(tmp_path):
+    u = _chmura(tmp_path, '[chmura]\nadres = "argus.twoj-tailnet.ts.net"\nserwer = "argus-oci"\ndozwoleni = ["ty@example.com"]\n')
+    assert u.chmura is not None
+    assert u.chmura.adres == "argus.twoj-tailnet.ts.net"
+    assert u.chmura.serwer == "argus-oci"
+    assert u.chmura.dozwoleni == ("ty@example.com",)
+
+
+def test_serwer_domyslnie_z_adresu(tmp_path):
+    u = _chmura(tmp_path, '[chmura]\nadres = "argus.twoj-tailnet.ts.net"\ndozwoleni = ["ty@example.com"]\n')
+    assert u.chmura.serwer == "argus"
+
+
+def test_bez_sekcji_chmura_none(tmp_path):
+    assert _chmura(tmp_path, 'model = "x"\n').chmura is None
+
+
+def test_dozwoleni_musi_byc_lista_tekstow(tmp_path):
+    with pytest.raises(ValueError, match="dozwoleni"):
+        _chmura(tmp_path, '[chmura]\nadres = "argus.x.ts.net"\ndozwoleni = "ty@example.com"\n')
+
+
+def test_adres_bez_schematu(tmp_path):
+    with pytest.raises(ValueError, match="sama nazwa"):
+        _chmura(tmp_path, '[chmura]\nadres = "https://argus.x.ts.net"\ndozwoleni = ["ty@example.com"]\n')
+
+
+def test_loginy_male_litery(tmp_path):
+    u = _chmura(tmp_path, '[chmura]\nadres = "argus.x.ts.net"\ndozwoleni = [" Ty@Example.com "]\n')
+    assert u.chmura.dozwoleni == ("ty@example.com",)

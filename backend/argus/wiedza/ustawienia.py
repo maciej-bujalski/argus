@@ -58,11 +58,41 @@ class FolderSwiata:
 
 
 @dataclass(frozen=True)
+class UstawieniaChmury:
+    """Serwer ARGUS-a w chmurze (tryb --chmura i polecenie argus-synchronizuj)."""
+
+    adres: str  # nazwa HTTPS w tailnecie, np. argus.twoj-tailnet.ts.net
+    serwer: str  # nazwa maszyny dla SSH i rsync (domyślnie pierwszy człon adresu)
+    dozwoleni: tuple[str, ...]  # loginy Tailscale, małymi literami
+
+
+@dataclass(frozen=True)
 class Ustawienia:
     foldery: tuple[FolderSwiata, ...]
     wykluczenia: tuple[str, ...]
     model: str = MODEL_DOMYSLNY
     wlasciciel: str = WLASCICIEL_DOMYSLNY
+    chmura: UstawieniaChmury | None = None
+
+
+def wczytaj_chmure(dane: object) -> UstawieniaChmury:
+    if not isinstance(dane, dict):
+        raise ValueError("[chmura] musi być sekcją")
+    adres = dane.get("adres")
+    if not isinstance(adres, str) or not adres.strip():
+        raise ValueError("[chmura] potrzebuje pola 'adres' (nazwa serwera w tailnecie)")
+    adres = adres.strip().lower()
+    if "/" in adres or ":" in adres:
+        raise ValueError(f"[chmura] adres ma być sama nazwa, bez https:// i ścieżki (np. argus.twoj-tailnet.ts.net), jest {adres!r}")
+    dozwoleni = dane.get("dozwoleni", [])
+    if not isinstance(dozwoleni, list) or not all(isinstance(d, str) for d in dozwoleni):
+        raise ValueError("[chmura] pole 'dozwoleni' musi być listą loginów Tailscale (tekstów)")
+    serwer = dane.get("serwer", adres.split(".")[0])
+    if not isinstance(serwer, str) or not serwer.strip():
+        raise ValueError("[chmura] pole 'serwer' musi być niepustym tekstem")
+    return UstawieniaChmury(
+        adres=adres, serwer=serwer.strip(), dozwoleni=tuple(d.strip().lower() for d in dozwoleni if d.strip())
+    )
 
 
 def wczytaj_ustawienia(plik: Path) -> Ustawienia:
@@ -102,4 +132,5 @@ def wczytaj_ustawienia(plik: Path) -> Ustawienia:
         foldery=tuple(foldery),
         wykluczenia=tuple(wykluczenia),
         model=dane.get("model", MODEL_DOMYSLNY),
+        chmura=wczytaj_chmure(dane["chmura"]) if "chmura" in dane else None,
     )

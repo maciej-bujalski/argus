@@ -107,7 +107,29 @@ internetu, z wieży leci tam dron: czerwony w trakcie kroku, przerywana linia po
 budynku pokazuje dokument w podglądzie. Układ liczy czysta funkcja `ukladMiasta` (testy: brak nakładania,
 budynki w swojej dzielnicy, powtarzalność).
 
-Czego jeszcze nie ma: lokalnego głosu (etap 5).
+## Co jest w etapie 5
+
+**Lokalne rozpoznawanie mowy.** Na Macu z procesorem Apple ARGUS rozpoznaje mowę Whisperem przez MLX
+(`mlx-community/whisper-large-v3-turbo-q4`, ~0,5 GB), więc dźwięk nie opuszcza komputera. Wcześniej
+rozpoznawaniem zajmował się Chrome w chmurze Google.
+- Przeglądarka nagrywa mikrofon, sama wykrywa początek i koniec wypowiedzi (głośność z progiem
+  dopasowanym do szumu tła) i wysyła surowe próbki (float32, 16 kHz) na `POST /api/rozpoznaj`.
+- Na M4 Pro zdanie trwa ok. 0,5 s po załadowaniu modelu. Model ładuje się w tle przy starcie serwera.
+- Nasłuch reaguje tylko na zdania ze słowem „Argus” (samo „Argus” czeka na następną wypowiedź).
+  Spacja albo przycisk mikrofonu słucha jednego zdania bez słowa budzącego.
+- Gdy ARGUS mówi, mikrofon jest ignorowany, żeby nie słyszał sam siebie.
+- Odrzucane są typowe „halucynacje” Whispera na ciszy (np. „Dziękuję za uwagę”, „Napisy…”).
+
+```bash
+cd backend && uv sync --extra glos     # mlx-whisper; model pobiera się przy pierwszym użyciu
+uv run argus                           # --rozpoznawanie auto (domyślnie): Whisper, jeśli zainstalowany
+uv run argus --rozpoznawanie przegladarka   # po staremu: Web Speech API w Chrome
+```
+
+Na innym sprzęcie niż Mac z procesorem Apple (albo bez `--extra glos`) zostaje rozpoznawanie w Chrome.
+Mowa ARGUS-a to nadal synteza przeglądarki (na macOS polski głos systemowy działa bez internetu).
+
+Czego jeszcze nie ma: własnego głosu ARGUS-a i aplikacji desktopowej.
 
 ## Pamięć wiedzy
 
@@ -272,7 +294,8 @@ Ocenę powtarzasz poleceniem `uv run python -m argus.graf.ocena` (w `backend/`).
 
 - [uv](https://docs.astral.sh/uv/) (Python 3.12+ ściąga sam)
 - Node 20+
-- Chrome (albo Edge), jeśli ma działać głos
+- Chrome (albo Edge), jeśli ma działać głos; na Macu z procesorem Apple opcjonalnie lokalny Whisper
+  (`uv sync --extra glos`, model ~0,5 GB)
 - Opcjonalnie model embeddingów (`cd backend && uv sync --extra ml`): sentence-transformers i model
   BAAI/bge-m3 (~2,2 GB, pobierany przy pierwszym starcie do cache Hugging Face). Bez niego ARGUS używa
   prostych embeddingów `hash`, wystarczających do trybu demo i testów, ale słabych jakościowo.
@@ -383,6 +406,7 @@ przeszkadzają włączonemu `make dev`. Zrzuty i GIF do README
 backend/argus/
   __main__.py   polecenie `argus`, parametry
   serwer.py     FastAPI: /api/zdrowie, /api/swiat, /api/zrodlo, /api/graf, WebSocket /ws
+  glos/rozpoznawanie.py  lokalne rozpoznawanie mowy (Whisper przez MLX), dekodowanie nagrań, filtr halucynacji
   dostep.py     tryb --siec-domowa: klucz dostępu dla telefonu i tabletu
   rozmowa.py    maszyna stanów jednej rozmowy, wyszukiwanie źródeł przed odpowiedzią
   mozg.py       MozgLokalny (cytaty bez modelu), MozgOllama (/api/chat, strumień), MozgClaude (claude -p) i MozgAtrapa
@@ -420,7 +444,8 @@ frontend/src/
   App.tsx       układ HUD i obsługa rozmowy
   Scena.tsx     scena 3D (rdzeń, węzły, etykiety)
   polaczenie.ts WebSocket, ponowne łączenie, reduktor zdarzeń
-  glos.ts       rozpoznawanie i synteza mowy
+  glos.ts       rozpoznawanie (Web Speech) i synteza mowy
+  glosLokalny.ts nagrywanie, wykrywanie mowy, wysyłka do Whispera (/api/rozpoznaj)
   hud/Zrodla.tsx panel źródeł odpowiedzi i podgląd dokumentu
   miasto/       widok Miasto: uklad.ts (dzielnice, budynki, cele dronów), Miasto.tsx (scena 3D, panel opisu)
   dane/Dane.tsx widok Dane: kafle KPI i wykresy SVG z /api/metryki
@@ -452,7 +477,9 @@ Z serwera do przeglądarki:
 | `zadanie_koniec` | `id`, `odpowiedz`, `kroki`, `czas_s` | zadanie wykonane |
 | `zadanie_blad` | `id`, `tekst` | zadanie przerwane (limit kroków, błąd modelu, zatrzymanie) |
 
-Poza WebSocketem: `GET /api/metryki` zwraca metryki dla widoku Dane (`kpi`, `pytania_dziennie`, `mozgi`,
+Poza WebSocketem: `GET /api/glos` mówi, którego rozpoznawania mowy używać (`whisper` albo `przegladarka`),
+`POST /api/rozpoznaj` przyjmuje surowe próbki float32 16 kHz mono (do 30 s) i zwraca `{tekst, czas_s}`,
+`GET /api/metryki` zwraca metryki dla widoku Dane (`kpi`, `pytania_dziennie`, `mozgi`,
 `narzedzia`, `swiat`), `GET /api/graf` zwraca graf wiedzy (`byty`, `relacje`, `statystyki`), a `GET /api/zrodlo?sciezka=<ścieżka względna>` zwraca `{sciezka, tekst}` dokumentu
 z indeksu (404, gdy go tam nie ma; ścieżka jest tylko kluczem w indeksie, nigdy nie czyta dysku).
 
@@ -467,7 +494,7 @@ odpowiedzi), `zadanie` (`tekst`: zadanie dla agenta), `zgoda` (`id`, `decyzja`: 
 2. **Pamięć wiedzy** (gotowe): pipeline dokumentów, embeddingi, wyszukiwanie, odpowiedzi ze źródłami, raport jakości.
 3. **Sieć** (gotowe): lokalny graf wiedzy i widok Sieć; wersja v0.1.
 4. **Agent i Live** (gotowe): narzędzia, bramka zgód, dziennik audytu, widok Live.
-5. **Głos lokalny:** rozpoznawanie, słowo budzące i głos bez chmury.
+5. **Głos lokalny** (rozpoznawanie gotowe): Whisper na tym komputerze, słowo budzące; własny głos później.
 6. **Dane** (gotowe): metryki użycia, widok Dane, eksport do Power BI.
 7. **Miasto** (gotowe): widok 3D generowany z grafu wiedzy, drony agenta.
 8. **Mózg lokalny:** Ollama jako pełnoprawna alternatywa dla Claude (podstawa jest: `--mozg ollama`).

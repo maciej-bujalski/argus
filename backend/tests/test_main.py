@@ -10,6 +10,13 @@ from argus.graf.model import Graf
 from argus.mozg import MODEL_OLLAMY, MozgAtrapa, MozgClaude, MozgLokalny, MozgOllama
 
 
+
+@pytest.fixture(autouse=True)
+def bez_prawdziwego_whispera(monkeypatch):
+    """Testy startu nie ładują modelu mowy (wątek MLX w tle wywracał proces testów)."""
+    monkeypatch.setattr(glowny, "whisper_niedostepny", lambda: "Brak biblioteki: uv sync --extra glos")
+    monkeypatch.setattr(glowny.RozpoznawaczWhisper, "rozgrzej", lambda self: None)
+
 def test_domyslne_argumenty():
     a = parsuj_argumenty([])
 
@@ -464,3 +471,35 @@ def test_main_daje_agentowi_narzedzia_i_audyt_w_katalogu(monkeypatch, tmp_path):
     nazwy = [n.nazwa for n in utworzone["narzedzia_agenta"]()]
     assert nazwy == ["szukaj_w_dokumentach", "czytaj_dokument", "szukaj_w_wikipedii", "pobierz_strone", "zapisz_notatke"]
     assert utworzone["audyt"].plik == tmp_path / "audyt.jsonl"
+
+
+def test_rozpoznawanie_auto_wybiera_whisper_gdy_dostepny(monkeypatch, tmp_path):
+    _podmien_uvicorn(monkeypatch)
+    utworzone = {}
+    prawdziwe = glowny.utworz_aplikacje
+    monkeypatch.setattr(glowny, "utworz_aplikacje", lambda *a, **kw: utworzone.update(kw) or prawdziwe(*a, **kw))
+    monkeypatch.setattr(glowny, "whisper_niedostepny", lambda: None)
+    monkeypatch.setattr(glowny.RozpoznawaczWhisper, "rozgrzej", lambda self: None)
+    glowny.main(_hash(tmp_path))
+    assert utworzone["rozpoznawacz"].nazwa == "whisper"
+
+
+def test_rozpoznawanie_auto_bez_whispera_zostaje_przy_przegladarce(monkeypatch, tmp_path, capsys):
+    _podmien_uvicorn(monkeypatch)
+    utworzone = {}
+    prawdziwe = glowny.utworz_aplikacje
+    monkeypatch.setattr(glowny, "utworz_aplikacje", lambda *a, **kw: utworzone.update(kw) or prawdziwe(*a, **kw))
+    monkeypatch.setattr(glowny, "whisper_niedostepny", lambda: "Brak biblioteki: uv sync --extra glos")
+    glowny.main(_hash(tmp_path))
+    assert utworzone["rozpoznawacz"] is None
+    assert "uv sync --extra glos" in capsys.readouterr().out
+
+
+def test_rozpoznawanie_przegladarka_na_zyczenie(monkeypatch, tmp_path):
+    _podmien_uvicorn(monkeypatch)
+    utworzone = {}
+    prawdziwe = glowny.utworz_aplikacje
+    monkeypatch.setattr(glowny, "utworz_aplikacje", lambda *a, **kw: utworzone.update(kw) or prawdziwe(*a, **kw))
+    monkeypatch.setattr(glowny, "whisper_niedostepny", lambda: None)
+    glowny.main(_hash(tmp_path, "--rozpoznawanie", "przegladarka"))
+    assert utworzone["rozpoznawacz"] is None

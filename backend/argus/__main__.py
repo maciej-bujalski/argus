@@ -4,6 +4,7 @@
 import argparse
 import re
 import socket
+import threading
 import time
 import tomllib
 from collections.abc import Callable
@@ -15,6 +16,7 @@ from argus.metryki import Metryki
 from argus.agent.narzedzia import zbuduj_narzedzia
 from argus.dostep import DostepDomowy, adres_w_sieci, klucz_dostepu
 from argus.demo import generuj_swiat_demo, ustawienia_demo
+from argus.glos.rozpoznawanie import RozpoznawaczWhisper, whisper_niedostepny
 from argus.graf.budowa import zbuduj_graf
 from argus.graf.model import Graf
 from argus.mozg import ADRES_OLLAMY, MODEL_OLLAMY, Mozg, MozgAtrapa, MozgClaude, MozgLokalny, MozgOllama
@@ -57,6 +59,13 @@ def parsuj_argumenty(argv: list[str] | None = None) -> argparse.Namespace:
         help=f"nazwa modelu (claude: sonnet; ollama: {MODEL_OLLAMY})",
     )
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument(
+        "--rozpoznawanie",
+        choices=["auto", "whisper", "przegladarka"],
+        default="auto",
+        help="rozpoznawanie mowy: whisper (lokalnie, MLX), przegladarka (Chrome, w chmurze Google); "
+        "auto: whisper, jeśli jest zainstalowany (uv sync --extra glos)",
+    )
     parser.add_argument(
         "--siec-domowa",
         action="store_true",
@@ -275,12 +284,14 @@ def main(argv: list[str] | None = None) -> None:
     frontend = DIST if DIST.is_dir() else None
     wybor = zbuduj_wybor(args, swiat)
     dostep = przygotuj_dostep(args, frontend is not None) if args.siec_domowa else None
+    rozpoznawacz = przygotuj_rozpoznawanie(args.rozpoznawanie)
     app = utworz_aplikacje(
         wybor.utworz, swiat, frontend, wyszukiwarka, graf, wybor_mozgu=wybor, dostep=dostep,
         # Agent: notatki zapisuje tylko w ~/.argus/workspace, każde wywołanie narzędzia trafia do audytu
         narzedzia_agenta=lambda: zbuduj_narzedzia(wyszukiwarka, args.katalog / "workspace"),
         audyt=Audyt(args.katalog / "audyt.jsonl"),
         # demo ma osobne metryki, żeby klikanie po świecie Ady nie mieszało się z Twoim użyciem
+        rozpoznawacz=rozpoznawacz,
         metryki=Metryki(args.katalog / ("metryki-demo.sqlite" if args.demo else "metryki.sqlite")),
     )
     # Domyślnie tylko localhost: asystent zna dane osobiste. Sieć domowa tylko na życzenie i z kluczem.
@@ -288,6 +299,21 @@ def main(argv: list[str] | None = None) -> None:
     host = "0.0.0.0" if dostep else "127.0.0.1"
     # W sieci domowej bez logu zapytań: pierwsza linia zawierałaby ?klucz=
     uvicorn.run(app, host=host, port=args.port, timeout_graceful_shutdown=2, access_log=dostep is None)
+
+
+def przygotuj_rozpoznawanie(tryb: str) -> RozpoznawaczWhisper | None:
+    """Lokalny Whisper albo None (HUD używa wtedy rozpoznawania w przeglądarce)."""
+    if tryb == "przegladarka":
+        return None
+    powod = whisper_niedostepny()
+    if powod and powod.startswith("Brak biblioteki"):
+        print(f"Rozpoznawanie mowy: przeglądarka (Whisper niedostępny: {powod}).")
+        return None
+    rozpoznawacz = RozpoznawaczWhisper()
+    print(f"Rozpoznawanie mowy: Whisper lokalnie ({rozpoznawacz.model}).")
+    # model ładuje się w tle, żeby start serwera nie czekał (przy pierwszym razie także pobiera ~0,5 GB)
+    threading.Thread(target=rozpoznawacz.rozgrzej, daemon=True).start()
+    return rozpoznawacz
 
 
 def przygotuj_dostep(args: argparse.Namespace, jest_frontend: bool) -> DostepDomowy:

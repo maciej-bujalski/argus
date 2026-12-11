@@ -13,6 +13,9 @@ dependencies = [
 
 [project.optional-dependencies]
 ml = ["sentence-transformers>=3"]
+glos = [
+    "mlx-whisper>=0.4.3",
+]
 
 [dependency-groups]
 dev = [

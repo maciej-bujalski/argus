@@ -42,7 +42,7 @@ export default defineConfig({
       ],
   webServer: [
     {
-      command: `uv run argus --mozg atrapa --embedder hash --katalog ${KATALOG_E2E} --port ${BACKEND}`,
+      command: `uv run argus --mozg atrapa --embedder hash --rozpoznawanie przegladarka --katalog ${KATALOG_E2E} --port ${BACKEND}`,
       cwd: '../backend',
       url: `http://127.0.0.1:${BACKEND}/api/zdrowie`,
       reuseExistingServer: false,

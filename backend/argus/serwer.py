@@ -20,6 +20,7 @@ from argus.agent.audyt import Audyt
 from argus.agent.narzedzia import Narzedzie
 from argus.agent.sesja import SesjaAgenta
 from argus.dostep import COOKIE, DostepDomowy, ciasteczko_poprawne, klucz_poprawny, wartosc_ciasteczka, z_tego_komputera
+from argus.glos.rozpoznawanie import CZESTOTLIWOSC, MAKS_SEKUND, BladNagrania, Rozpoznawacz, dekoduj_pcm
 from argus.graf.model import Graf
 from argus.metryki import Metryki
 from argus.mozg import Mozg
@@ -61,6 +62,7 @@ def utworz_aplikacje(
     narzedzia_agenta: Callable[[], list[Narzedzie]] | None = None,
     audyt: Audyt | None = None,
     metryki: Metryki | None = None,
+    rozpoznawacz: Rozpoznawacz | None = None,
 ) -> FastAPI:
     """wybor_mozgu: gdy podany, HUD może przełączać mózg (zdarzenie i polecenie `mozg`).
     dostep: tryb sieci domowej (inne urządzenia z kluczem dostępu); bez niego tylko ten komputer."""
@@ -115,6 +117,32 @@ def utworz_aplikacje(
     @app.get("/api/swiat")
     def dane_swiata():
         return swiat.do_json()
+
+    @app.get("/api/glos")
+    def glos():
+        """Którego rozpoznawania mowy używa HUD: lokalny Whisper albo przeglądarka."""
+        if rozpoznawacz is None:
+            return {"rozpoznawanie": "przegladarka", "model": None}
+        return {"rozpoznawanie": rozpoznawacz.nazwa, "model": rozpoznawacz.model}
+
+    @app.post("/api/rozpoznaj")
+    async def rozpoznaj(request: Request):
+        """Surowe próbki float32 16 kHz mono -> tekst. Dźwięk nie opuszcza komputera."""
+        if rozpoznawacz is None:
+            raise HTTPException(status_code=404, detail="Lokalne rozpoznawanie mowy jest wyłączone.")
+        limit = CZESTOTLIWOSC * MAKS_SEKUND * 4
+        if int(request.headers.get("content-length") or 0) > limit:
+            raise HTTPException(status_code=413, detail=f"Nagranie jest za długie (max {MAKS_SEKUND} s).")
+        bajty = await request.body()
+        if len(bajty) > limit:
+            raise HTTPException(status_code=413, detail=f"Nagranie jest za długie (max {MAKS_SEKUND} s).")
+        try:
+            probki = dekoduj_pcm(bajty)
+        except BladNagrania as e:
+            raise HTTPException(status_code=400, detail=str(e)) from None
+        start = time.monotonic()
+        tekst = await asyncio.to_thread(rozpoznawacz.rozpoznaj, probki)
+        return {"tekst": tekst, "czas_s": round(time.monotonic() - start, 2)}
 
     puste_metryki = Metryki(":memory:")  # gdy metryki są wyłączone: jedna pusta baza zamiast nowej przy każdym zapytaniu
 

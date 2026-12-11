@@ -509,7 +509,7 @@ cd frontend && npx playwright test   # testy e2e w Chromium (albo: make e2e)
 
 Testy backendu domyślnie pomijają testy z markerem `model` (wymagają pobranego modelu): `uv run pytest -m model`.
 
-Zestawy: 690 testów backendu (pytest), 160 testów jednostkowych frontendu (vitest) i 15 testów e2e (Playwright).
+Zestawy: 698 testów backendu (pytest), 163 testy jednostkowe frontendu (vitest) i 15 testów e2e (Playwright).
 
 Testy e2e same startują backend z atrapą i Vite na osobnych portach (8766/8767 i 5181/5182), więc nie
 przeszkadzają włączonemu `make dev`. Zrzuty i GIF do README

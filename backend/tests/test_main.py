@@ -453,3 +453,14 @@ def test_bez_siec_domowa_brak_dostepu_z_sieci(monkeypatch, tmp_path):
     glowny.main(_hash(tmp_path))
     assert utworzone["dostep"] is None
     assert not (tmp_path / "klucz_dostepu").exists()
+
+
+def test_main_daje_agentowi_narzedzia_i_audyt_w_katalogu(monkeypatch, tmp_path):
+    _podmien_uvicorn(monkeypatch)
+    utworzone = {}
+    prawdziwe = glowny.utworz_aplikacje
+    monkeypatch.setattr(glowny, "utworz_aplikacje", lambda *a, **kw: utworzone.update(kw) or prawdziwe(*a, **kw))
+    glowny.main(_hash(tmp_path))
+    nazwy = [n.nazwa for n in utworzone["narzedzia_agenta"]()]
+    assert nazwy == ["szukaj_w_dokumentach", "czytaj_dokument", "szukaj_w_wikipedii", "pobierz_strone", "zapisz_notatke"]
+    assert utworzone["audyt"].plik == tmp_path / "audyt.jsonl"

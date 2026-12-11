@@ -10,6 +10,8 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
+from argus.agent.audyt import Audyt
+from argus.agent.narzedzia import zbuduj_narzedzia
 from argus.dostep import DostepDomowy, adres_w_sieci, klucz_dostepu
 from argus.demo import generuj_swiat_demo, ustawienia_demo
 from argus.graf.budowa import zbuduj_graf
@@ -272,7 +274,12 @@ def main(argv: list[str] | None = None) -> None:
     frontend = DIST if DIST.is_dir() else None
     wybor = zbuduj_wybor(args, swiat)
     dostep = przygotuj_dostep(args, frontend is not None) if args.siec_domowa else None
-    app = utworz_aplikacje(wybor.utworz, swiat, frontend, wyszukiwarka, graf, wybor_mozgu=wybor, dostep=dostep)
+    app = utworz_aplikacje(
+        wybor.utworz, swiat, frontend, wyszukiwarka, graf, wybor_mozgu=wybor, dostep=dostep,
+        # Agent: notatki zapisuje tylko w ~/.argus/workspace, każde wywołanie narzędzia trafia do audytu
+        narzedzia_agenta=lambda: zbuduj_narzedzia(wyszukiwarka, args.katalog / "workspace"),
+        audyt=Audyt(args.katalog / "audyt.jsonl"),
+    )
     # Domyślnie tylko localhost: asystent zna dane osobiste. Sieć domowa tylko na życzenie i z kluczem.
     # Krótki limit zamykania: otwarte WebSockety nie mogą blokować Ctrl+C.
     host = "0.0.0.0" if dostep else "127.0.0.1"

@@ -1,0 +1,116 @@
+"""Agent w jednym połączeniu WebSocket: zlecenie zadania, prośby o zgodę, zatrzymanie.
+
+Pętla agenta jest synchroniczna (mózgi blokują), więc działa w osobnym wątku. Zdarzenia z wątku
+wracają do pętli asyncio przez run_coroutine_threadsafe, a prośba o zgodę czeka na odpowiedź HUD-a
+na obiekcie Future (bez odpowiedzi przez LIMIT_ZGODY_S traktujemy ją jak odmowę).
+"""
+
+import asyncio
+import concurrent.futures
+import logging
+from collections.abc import Awaitable, Callable
+
+from argus.agent.audyt import Audyt
+from argus.agent.narzedzia import Narzedzie
+from argus.agent.petla import Agent
+from argus.mozg import Mozg, MozgAtrapa, MozgLokalny
+
+logger = logging.getLogger(__name__)
+
+LIMIT_ZGODY_S = 120
+LIMIT_ZADANIA_TEKST = 2000
+
+
+class SesjaAgenta:
+    def __init__(
+        self,
+        wyslij: Callable[[dict], Awaitable[None]],
+        fabryka_mozgu: Callable[[], Mozg],
+        narzedzia: Callable[[], list[Narzedzie]] | None,
+        audyt: Audyt | None = None,
+        limit_zgody_s: float = LIMIT_ZGODY_S,
+    ):
+        self.wyslij = wyslij
+        self.fabryka_mozgu = fabryka_mozgu
+        self.narzedzia = narzedzia
+        self.audyt = audyt
+        self.limit_zgody_s = limit_zgody_s
+        self._agent: Agent | None = None
+        self._zadanie: asyncio.Task | None = None
+        self._prosby: dict[str, concurrent.futures.Future] = {}
+
+    @property
+    def trwa(self) -> bool:
+        return self._zadanie is not None and not self._zadanie.done()
+
+    async def _blad(self, tekst: str) -> None:
+        await self.wyslij({"typ": "blad", "tekst": tekst})
+
+    async def zlec(self, tekst: object) -> None:
+        if self.narzedzia is None:
+            await self._blad("Agent jest niedostępny w tej konfiguracji.")
+            return
+        if self.trwa:
+            await self._blad("Zadanie już trwa. Zatrzymaj je albo poczekaj na koniec.")
+            return
+        tekst = tekst.strip() if isinstance(tekst, str) else ""
+        if not tekst:
+            await self._blad("Puste zadanie.")
+            return
+        if len(tekst) > LIMIT_ZADANIA_TEKST:
+            await self._blad(f"Zadanie jest za długie (max {LIMIT_ZADANIA_TEKST} znaków).")
+            return
+        mozg = self.fabryka_mozgu()
+        if isinstance(mozg, (MozgLokalny, MozgAtrapa)):
+            await self._blad("Agent potrzebuje modelu językowego: wybierz mózg Darmowe, Bielik albo Claude.")
+            return
+        petla = asyncio.get_running_loop()
+        self._agent = Agent(lambda: mozg, self.narzedzia(), zgoda=self._zgoda_z_watku(petla), audyt=self.audyt)
+
+        def zdarzenie(e: dict) -> None:
+            try:
+                asyncio.run_coroutine_threadsafe(self.wyslij(e), petla).result(timeout=10)
+            except Exception:  # noqa: BLE001 - zamknięte połączenie albo pętla: agent i tak kończy
+                pass
+
+        self._zadanie = asyncio.create_task(asyncio.to_thread(self._agent.wykonaj, tekst, zdarzenie))
+        await asyncio.sleep(0)
+
+    def _zgoda_z_watku(self, petla: asyncio.AbstractEventLoop):
+        def zgoda(id_zadania: str, nr: int, narzedzie: Narzedzie, argumenty: dict) -> bool:
+            id_prosby = f"{id_zadania}-{nr}"
+            przyszla: concurrent.futures.Future = concurrent.futures.Future()
+            self._prosby[id_prosby] = przyszla
+            prosba = {"typ": "zgoda_prosba", "id": id_prosby, "zadanie": id_zadania, "krok": nr,
+                      "narzedzie": narzedzie.nazwa, "argumenty": argumenty, "opis": narzedzie.opis}
+            try:
+                asyncio.run_coroutine_threadsafe(self.wyslij(prosba), petla).result(timeout=10)
+                return bool(przyszla.result(timeout=self.limit_zgody_s))
+            except Exception:  # noqa: BLE001 - brak odpowiedzi, zerwane połączenie: odmowa
+                return False
+            finally:
+                self._prosby.pop(id_prosby, None)
+
+        return zgoda
+
+    async def zgoda(self, id_prosby: object, decyzja: object) -> None:
+        przyszla = self._prosby.get(id_prosby) if isinstance(id_prosby, str) else None
+        if przyszla is None or przyszla.done():
+            return  # spóźniona albo obca odpowiedź: nic nie robimy
+        przyszla.set_result(decyzja is True)
+
+    def _odmow_wszystkim(self) -> None:
+        for przyszla in list(self._prosby.values()):
+            if not przyszla.done():
+                przyszla.set_result(False)
+
+    async def stop(self) -> None:
+        if self._agent is not None:
+            self._agent.przerwij()
+        self._odmow_wszystkim()
+
+    async def zamknij(self) -> None:
+        """Zerwane połączenie: zatrzymujemy agenta i czekamy na wątek."""
+        await self.stop()
+        if self._zadanie is not None:
+            await asyncio.gather(self._zadanie, return_exceptions=True)

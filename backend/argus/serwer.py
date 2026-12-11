@@ -16,6 +16,9 @@ from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from argus.agent.audyt import Audyt
+from argus.agent.narzedzia import Narzedzie
+from argus.agent.sesja import SesjaAgenta
 from argus.dostep import COOKIE, DostepDomowy, ciasteczko_poprawne, klucz_poprawny, wartosc_ciasteczka, z_tego_komputera
 from argus.graf.model import Graf
 from argus.mozg import Mozg
@@ -54,6 +57,8 @@ def utworz_aplikacje(
     graf: Graf | None = None,
     wybor_mozgu: WyborMozgu | None = None,
     dostep: DostepDomowy | None = None,
+    narzedzia_agenta: Callable[[], list[Narzedzie]] | None = None,
+    audyt: Audyt | None = None,
 ) -> FastAPI:
     """wybor_mozgu: gdy podany, HUD może przełączać mózg (zdarzenie i polecenie `mozg`).
     dostep: tryb sieci domowej (inne urządzenia z kluczem dostępu); bez niego tylko ten komputer."""
@@ -192,6 +197,12 @@ def utworz_aplikacje(
 
         # Mózg tego połączenia (inna karta może w tym czasie wybrać inny)
         aktualny_mozg = wybor_mozgu.aktualny if wybor_mozgu else None
+        agent = SesjaAgenta(
+            wyslij,
+            lambda: wybor_mozgu.utworz(aktualny_mozg) if wybor_mozgu else fabryka_mozgu(),
+            narzedzia_agenta,
+            audyt,
+        )
         if wybor_mozgu is not None:
             await wyslij_mozg()
 
@@ -222,6 +233,12 @@ def utworz_aplikacje(
                     await rozmowa.mowienie_koniec()
                 elif typ == "mozg":
                     await zmien_mozg(wiadomosc.get("nazwa"))
+                elif typ == "zadanie":
+                    await agent.zlec(wiadomosc.get("tekst"))
+                elif typ == "zgoda":
+                    await agent.zgoda(wiadomosc.get("id"), wiadomosc.get("decyzja"))
+                elif typ == "zadanie_stop":
+                    await agent.stop()
                 else:
                     await wyslij({"typ": "blad", "tekst": "Nieznane polecenie."})
         finally:
@@ -229,6 +246,7 @@ def utworz_aplikacje(
             for zadanie in list(zadania):
                 zadanie.cancel()
             await asyncio.gather(*zadania, return_exceptions=True)
+            await agent.zamknij()
 
     # Na końcu, żeby montaż pod "/" nie przykrył /api ani /ws
     if frontend is not None:
